@@ -1,0 +1,1 @@
+Pon aqui tus PNG: board.png (720x720), sq_0..sq_39.png, token_0..token_7.png, dice.png (6 cuadros en una fila).

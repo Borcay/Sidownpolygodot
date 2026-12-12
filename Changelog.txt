@@ -1,0 +1,11 @@
+Sidownpoly v0.1
+- Añadido tablero richup
+   - Añadido prision	
+   - Añadido vacaciones
+   - Añadido cartas
+   - Añadido aeropuertos
+- Añadido dados
+- Añadido animación de mover personaje
+- Añadido compras
+- Añadido Hipotecas
+- Añadido Conexion con steam funcional
