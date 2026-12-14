@@ -5,9 +5,12 @@ extends Control
 const GameStateScript = preload("res://scripts/game_state.gd")
 const BoardViewScript = preload("res://scripts/board_view.gd")
 const NetScript = preload("res://scripts/steam_net.gd")
+const AudioScript = preload("res://scripts/audio_manager.gd")
+const SETTINGS_PATH: String = "user://settings.cfg"
 
 var game = null
 var net = null
+var audio = null
 var board_data: Dictionary = {}
 var mode: String = "menu"
 var my_pid: int = -1
@@ -17,28 +20,58 @@ var pumping: bool = false
 var got_first_state: bool = false
 var busy: bool = false
 var last_card_seq: int = 0
+var fullscreen: bool = false
+var debug_on: bool = false
+var last_ev: int = 0
+var events_primed: bool = false
+var last_turn: int = -1
+var turn_primed: bool = false
+var seen_trades: Dictionary = {}
+var trades_primed: bool = false
+var chat_unread: int = 0
+var trade_from: int = -1
+var trade_to: int = -1
+var trade_give: Dictionary = {}
+var trade_get: Dictionary = {}
 
 var board_view: Control
 var menu_box: VBoxContainer
 var setup_box: VBoxContainer
 var lobby_box: VBoxContainer
+var debug_box: VBoxContainer
 var players_box: VBoxContainer
 var actions_box: HFlowContainer
+var trades_box: VBoxContainer
 var info_label: RichTextLabel
 var props_box: VBoxContainer
+var tabs: TabContainer
 var log_label: RichTextLabel
+var chat_box: VBoxContainer
+var chat_log: RichTextLabel
+var chat_edit: LineEdit
 var toast_label: Label
 var status_label: Label
 var confirm_dialog: ConfirmationDialog
+var options_dialog: AcceptDialog
+var trade_dialog: ConfirmationDialog
+var trade_content: VBoxContainer
+var vol_slider: HSlider
+var pack_option: OptionButton
+var fs_check: CheckBox
 var spin: SpinBox
 var join_edit: LineEdit
 var lobby_id_edit: LineEdit
+var dbg_d1: SpinBox
+var dbg_d2: SpinBox
 
 
 func _ready() -> void:
 	var txt: String = FileAccess.get_file_as_string("res://data/board.json")
 	board_data = JSON.parse_string(txt)
 	game = GameStateScript.new(board_data)
+	audio = AudioScript.new()
+	add_child(audio)
+	_load_settings()
 	net = NetScript.new()
 	add_child(net)
 	net.lobby_ready.connect(_on_lobby_ready)
@@ -46,12 +79,38 @@ func _ready() -> void:
 	net.hello_received.connect(_on_hello)
 	net.action_received.connect(_on_action)
 	net.error_received.connect(_toast)
+	net.chat_received.connect(_on_chat_received)
 	net.status.connect(func(m: String) -> void: status_label.text = m)
 	_build_ui()
+	_build_options()
+	_build_trade_dialog()
 	board_view.setup(game, board_data)
+	board_view.step_started.connect(func() -> void: audio.play("step"))
 	_refresh()
 
 
+# ---------- ajustes guardados ----------
+func _load_settings() -> void:
+	var cf: ConfigFile = ConfigFile.new()
+	if cf.load(SETTINGS_PATH) == OK:
+		audio.volume = float(cf.get_value("audio", "volume", 0.6))
+		audio.pack_id = str(cf.get_value("audio", "pack", "deltarune"))
+		fullscreen = bool(cf.get_value("video", "fullscreen", false))
+	audio.load_pack(audio.pack_id)
+	audio.set_volume(audio.volume)
+	if fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+func _save_settings() -> void:
+	var cf: ConfigFile = ConfigFile.new()
+	cf.set_value("audio", "volume", audio.volume)
+	cf.set_value("audio", "pack", audio.pack_id)
+	cf.set_value("video", "fullscreen", fullscreen)
+	cf.save(SETTINGS_PATH)
+
+
+# ---------- construcción de la interfaz ----------
 func _label(text: String) -> Label:
 	var l: Label = Label.new()
 	l.text = text
@@ -71,12 +130,19 @@ func _build_ui() -> void:
 	hb.add_child(board_view)
 
 	var side: VBoxContainer = VBoxContainer.new()
-	side.custom_minimum_size = Vector2(380, 0)
+	side.custom_minimum_size = Vector2(390, 0)
 	hb.add_child(side)
 
+	var head: HBoxContainer = HBoxContainer.new()
+	side.add_child(head)
 	var title: Label = _label("Sidownopoly")
 	title.add_theme_font_size_override("font_size", 28)
-	side.add_child(title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var b_opt: Button = Button.new()
+	b_opt.text = "Opciones"
+	b_opt.pressed.connect(func() -> void: options_dialog.popup_centered())
+	head.add_child(b_opt)
 
 	# --- menú inicial ---
 	menu_box = VBoxContainer.new()
@@ -134,10 +200,40 @@ func _build_ui() -> void:
 	b_inv.pressed.connect(func() -> void: net.invite_friends())
 	row.add_child(b_inv)
 
+	# --- panel debug (tecla G) ---
+	debug_box = VBoxContainer.new()
+	debug_box.hide()
+	side.add_child(debug_box)
+	debug_box.add_child(_label("MODO DEBUG (tecla G para salir)"))
+	var r1: HFlowContainer = HFlowContainer.new()
+	debug_box.add_child(r1)
+	_btn(r1, "+$10,000", {"type": "debug_money", "amount": 10000})
+	_btn(r1, "Dinero infinito (on/off)", {"type": "debug_infinite"})
+	_btn(r1, "Comprar todo lo libre", {"type": "debug_buy_all"})
+	var r2: HBoxContainer = HBoxContainer.new()
+	debug_box.add_child(r2)
+	r2.add_child(_label("Próximos dados:"))
+	dbg_d1 = SpinBox.new()
+	dbg_d1.min_value = 1
+	dbg_d1.max_value = 6
+	dbg_d1.value = 1
+	r2.add_child(dbg_d1)
+	dbg_d2 = SpinBox.new()
+	dbg_d2.min_value = 1
+	dbg_d2.max_value = 6
+	dbg_d2.value = 1
+	r2.add_child(dbg_d2)
+	var b_force: Button = Button.new()
+	b_force.text = "Forzar"
+	b_force.pressed.connect(func() -> void: _do({"type": "debug_dice", "d1": int(dbg_d1.value), "d2": int(dbg_d2.value)}))
+	r2.add_child(b_force)
+
 	players_box = VBoxContainer.new()
 	side.add_child(players_box)
 	actions_box = HFlowContainer.new()
 	side.add_child(actions_box)
+	trades_box = VBoxContainer.new()
+	side.add_child(trades_box)
 
 	info_label = RichTextLabel.new()
 	info_label.bbcode_enabled = true
@@ -152,10 +248,28 @@ func _build_ui() -> void:
 	props_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(props_box)
 
+	# --- historial y chat en pestañas ---
+	tabs = TabContainer.new()
+	tabs.custom_minimum_size = Vector2(0, 190)
+	tabs.tab_changed.connect(_on_tab_changed)
+	side.add_child(tabs)
 	log_label = RichTextLabel.new()
-	log_label.custom_minimum_size = Vector2(0, 150)
+	log_label.name = "Historial"
 	log_label.scroll_following = true
-	side.add_child(log_label)
+	tabs.add_child(log_label)
+	chat_box = VBoxContainer.new()
+	chat_box.name = "Chat"
+	tabs.add_child(chat_box)
+	chat_log = RichTextLabel.new()
+	chat_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	chat_log.scroll_following = true
+	chat_box.add_child(chat_log)
+	chat_edit = LineEdit.new()
+	chat_edit.placeholder_text = "Escribe y pulsa Enter"
+	chat_edit.max_length = 200
+	chat_edit.text_submitted.connect(_on_chat_submit)
+	chat_box.add_child(chat_edit)
+	tabs.set_tab_hidden(1, true)
 
 	var bk: Button = Button.new()
 	bk.text = "Bancarrota"
@@ -175,12 +289,83 @@ func _build_ui() -> void:
 	add_child(toast_label)
 
 
+func _build_options() -> void:
+	options_dialog = AcceptDialog.new()
+	options_dialog.title = "Opciones"
+	options_dialog.ok_button_text = "Cerrar"
+	var v: VBoxContainer = VBoxContainer.new()
+	v.custom_minimum_size = Vector2(340, 0)
+	options_dialog.add_child(v)
+	v.add_child(_label("Volumen de sonidos"))
+	vol_slider = HSlider.new()
+	vol_slider.min_value = 0
+	vol_slider.max_value = 100
+	vol_slider.step = 1
+	vol_slider.value = audio.volume * 100.0
+	vol_slider.value_changed.connect(_on_volume)
+	vol_slider.drag_ended.connect(func(_changed: bool) -> void: audio.play("buy"))
+	v.add_child(vol_slider)
+	v.add_child(_label("Pack de sonidos"))
+	pack_option = OptionButton.new()
+	var sel: int = 0
+	for k in audio.packs.size():
+		pack_option.add_item(str(audio.packs[k]["name"]), k)
+		if str(audio.packs[k]["id"]) == audio.pack_id:
+			sel = k
+	pack_option.select(sel)
+	pack_option.item_selected.connect(_on_pack)
+	v.add_child(pack_option)
+	fs_check = CheckBox.new()
+	fs_check.text = "Pantalla completa (F11)"
+	fs_check.set_pressed_no_signal(fullscreen)
+	fs_check.toggled.connect(_on_fullscreen)
+	v.add_child(fs_check)
+	add_child(options_dialog)
+
+
+func _on_volume(value: float) -> void:
+	audio.set_volume(value / 100.0)
+	_save_settings()
+
+
+func _on_pack(index: int) -> void:
+	audio.load_pack(str(audio.packs[index]["id"]))
+	audio.play("buy")
+	_save_settings()
+
+
+func _on_fullscreen(on: bool) -> void:
+	fullscreen = on
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
+	_save_settings()
+
+
 func _toast(msg: String) -> void:
 	toast_label.text = msg
 	toast_label.modulate = Color(1, 1, 1, 1)
 	var tw: Tween = create_tween()
 	tw.tween_interval(1.8)
 	tw.tween_property(toast_label, "modulate:a", 0.0, 0.6)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_G:
+			_toggle_debug()
+		elif event.keycode == KEY_F11:
+			fs_check.button_pressed = not fs_check.button_pressed
+
+
+func _toggle_debug() -> void:
+	if mode == "menu":
+		return
+	if mode == "online" and not net.is_host:
+		_toast("Solo el anfitrión puede usar el modo debug")
+		return
+	debug_on = not debug_on
+	game.debug_allowed = debug_on
+	debug_box.visible = debug_on
+	_toast("Modo debug %s" % ("ACTIVADO" if debug_on else "desactivado"))
 
 
 # ---------- modo local ----------
@@ -228,6 +413,7 @@ func _on_lobby_ready(id: int) -> void:
 	menu_box.hide()
 	setup_box.hide()
 	lobby_box.show()
+	tabs.set_tab_hidden(1, false)
 	lobby_id_edit.text = str(id)
 	if net.is_host:
 		my_pid = game.add_player(net.my_name, str(net.my_id))
@@ -288,6 +474,9 @@ func _pump_states() -> void:
 		if got_first_state and int(ns["roll_seq"]) != old_roll:
 			await _play_roll()
 		else:
+			if not got_first_state:
+				events_primed = false
+				trades_primed = false
 			board_view.sync_positions()
 			_refresh()
 		got_first_state = true
@@ -298,6 +487,52 @@ func _update_my_pid() -> void:
 	for p in game.s["players"]:
 		if str(p.get("steam_id", "")) == str(net.my_id):
 			my_pid = int(p["id"])
+
+
+# ---------- chat ----------
+func _my_color() -> Color:
+	if my_pid >= 0 and my_pid < game.s["players"].size():
+		return Color(game.s["players"][my_pid]["color"])
+	return Color.WHITE
+
+
+func _on_chat_submit(text: String) -> void:
+	var t: String = text.strip_edges().left(200)
+	chat_edit.clear()
+	if t == "" or mode != "online":
+		return
+	net.send_chat(t)
+	_add_chat(net.my_name, _my_color(), t, false)
+
+
+func _on_chat_received(sender: int, pname: String, text: String) -> void:
+	var color: Color = Color.WHITE
+	for p in game.s["players"]:
+		if str(p.get("steam_id", "")) == str(sender):
+			color = Color(p["color"])
+	_add_chat(pname, color, text, true)
+
+
+func _add_chat(pname: String, color: Color, text: String, notify: bool) -> void:
+	chat_log.push_color(color)
+	chat_log.add_text(pname + ": ")
+	chat_log.pop()
+	chat_log.add_text(text + "\n")
+	if notify:
+		audio.play("chat")
+		if tabs.current_tab != 1:
+			chat_unread += 1
+			_update_chat_title()
+
+
+func _on_tab_changed(i: int) -> void:
+	if i == 1:
+		chat_unread = 0
+		_update_chat_title()
+
+
+func _update_chat_title() -> void:
+	tabs.set_tab_title(1, "Chat (%d)" % chat_unread if chat_unread > 0 else "Chat")
 
 
 # ---------- acciones ----------
@@ -317,13 +552,18 @@ func _viewer_pid() -> int:
 	return _actor()
 
 
-func _do(a: Dictionary) -> void:
+# as_pid solo se usa en modo local (para que Aceptar/Rechazar actúen como el jugador correcto).
+func _do(a: Dictionary, as_pid: int = -1) -> void:
 	if busy or mode == "menu":
 		return
 	if mode == "online" and not net.is_host:
 		net.send_action(a)
 		return
-	var pid: int = my_pid if mode == "online" else _actor()
+	var pid: int = _actor()
+	if mode == "online":
+		pid = my_pid
+	elif as_pid >= 0:
+		pid = as_pid
 	var err: String = game.act(pid, a)
 	if err != "":
 		_toast(err)
@@ -339,6 +579,7 @@ func _do(a: Dictionary) -> void:
 func _play_roll() -> void:
 	busy = true
 	_refresh()
+	audio.play("dice")
 	board_view.rolling = true
 	await get_tree().create_timer(0.65).timeout
 	board_view.rolling = false
@@ -351,7 +592,44 @@ func _play_roll() -> void:
 	if not lc.is_empty() and int(lc["seq"]) != last_card_seq:
 		last_card_seq = int(lc["seq"])
 		_toast("Carta: %s" % lc["text"])
+		audio.play("card")
 	_refresh()
+
+
+# ---------- sonidos de eventos del juego ----------
+func _play_events() -> void:
+	var mx: int = last_ev
+	for e in game.s["events"]:
+		var sq: int = int(e["seq"])
+		if sq > last_ev:
+			if events_primed:
+				audio.play(str(e["type"]))
+			mx = maxi(mx, sq)
+	last_ev = mx
+	events_primed = true
+
+
+func _check_turn() -> void:
+	var st: Dictionary = game.s
+	if st["phase"] != "play":
+		return
+	var t: int = int(st["turn"])
+	if t != last_turn:
+		last_turn = t
+		if mode == "online" and t == my_pid and turn_primed:
+			audio.play("turn")
+		turn_primed = true
+
+
+func _check_new_trades() -> void:
+	for t in game.s["trades"]:
+		var id: int = int(t["id"])
+		if seen_trades.has(id):
+			continue
+		seen_trades[id] = true
+		if trades_primed and mode == "online" and int(t["to"]) == my_pid:
+			_toast("%s te propone un trato" % game.s["players"][int(t["from"])]["name"])
+	trades_primed = true
 
 
 # ---------- refresco de la interfaz ----------
@@ -361,11 +639,11 @@ func _clear(node: Node) -> void:
 		c.queue_free()
 
 
-func _btn(parent: Control, text: String, action: Dictionary, disabled: bool = false) -> Button:
+func _btn(parent: Control, text: String, action: Dictionary, disabled: bool = false, as_pid: int = -1) -> Button:
 	var b: Button = Button.new()
 	b.text = text
 	b.disabled = disabled
-	b.pressed.connect(_do.bind(action))
+	b.pressed.connect(_do.bind(action, as_pid))
 	parent.add_child(b)
 	return b
 
@@ -373,8 +651,13 @@ func _btn(parent: Control, text: String, action: Dictionary, disabled: bool = fa
 func _refresh() -> void:
 	board_view.queue_redraw()
 	var st: Dictionary = game.s
+	var me_v: int = -1
+	if st["phase"] == "play":
+		me_v = _viewer_pid()
+	var can_trade: bool = (not busy) and me_v >= 0 and me_v < st["players"].size() and not st["players"][me_v]["bankrupt"]
 	_clear(players_box)
 	for p in st["players"]:
+		var prow: HBoxContainer = HBoxContainer.new()
 		var lb: Label = Label.new()
 		var mark: String = "> " if (st["phase"] == "play" and game.cur()["id"] == p["id"]) else "  "
 		var extra: String = ""
@@ -382,14 +665,28 @@ func _refresh() -> void:
 			extra = " [prisión]"
 		if p["bankrupt"]:
 			extra = " [quiebra]"
+		if st["infinite"].has(int(p["id"])):
+			extra += " [inf]"
 		if mode == "online" and int(p["id"]) == my_pid:
 			extra += " (tú)"
 		lb.text = "%s%s%s   $%d" % [mark, p["name"], extra, int(p["cash"])]
 		lb.add_theme_color_override("font_color", Color(p["color"]))
-		players_box.add_child(lb)
+		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		prow.add_child(lb)
+		if can_trade and int(p["id"]) != me_v and not p["bankrupt"]:
+			var tb: Button = Button.new()
+			tb.text = "Tradear"
+			tb.pressed.connect(_open_trade.bind(int(p["id"])))
+			prow.add_child(tb)
+		players_box.add_child(prow)
 	_refresh_actions()
+	_refresh_trades()
 	_refresh_props()
 	log_label.text = "\n".join(PackedStringArray(st["log"]))
+	if not busy:
+		_play_events()
+		_check_turn()
+		_check_new_trades()
 
 
 func _refresh_actions() -> void:
@@ -457,6 +754,124 @@ func _refresh_props() -> void:
 		props_box.add_child(_label("(sin propiedades)"))
 
 
+# ---------- tratos ----------
+func _desc(side: Dictionary) -> String:
+	var parts: Array = []
+	for i in side["props"]:
+		parts.append(str(game.squares[int(i)]["name"]))
+	if int(side["cash"]) > 0:
+		parts.append("$%d" % int(side["cash"]))
+	if parts.is_empty():
+		return "nada"
+	return ", ".join(PackedStringArray(parts))
+
+
+func _refresh_trades() -> void:
+	_clear(trades_box)
+	var st: Dictionary = game.s
+	if st["phase"] != "play" or busy:
+		return
+	for t in st["trades"]:
+		var f: int = int(t["from"])
+		var to: int = int(t["to"])
+		if mode == "online" and f != my_pid and to != my_pid:
+			continue
+		var panel: PanelContainer = PanelContainer.new()
+		var v: VBoxContainer = VBoxContainer.new()
+		panel.add_child(v)
+		var l: Label = _label("%s -> %s\nDa: %s\nA cambio de: %s" % [st["players"][f]["name"], st["players"][to]["name"], _desc(t["give"]), _desc(t["get"])])
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(l)
+		var row: HBoxContainer = HBoxContainer.new()
+		v.add_child(row)
+		if mode == "local" or to == my_pid:
+			_btn(row, "Aceptar", {"type": "trade_accept", "id": t["id"]}, false, to)
+			_btn(row, "Rechazar", {"type": "trade_reject", "id": t["id"]}, false, to)
+		if mode == "local" or f == my_pid:
+			_btn(row, "Cancelar oferta", {"type": "trade_reject", "id": t["id"]}, false, f)
+		trades_box.add_child(panel)
+
+
+func _build_trade_dialog() -> void:
+	trade_dialog = ConfirmationDialog.new()
+	trade_dialog.title = "Proponer trato"
+	trade_dialog.ok_button_text = "Enviar oferta"
+	trade_dialog.cancel_button_text = "Cancelar"
+	trade_dialog.min_size = Vector2i(620, 440)
+	trade_dialog.confirmed.connect(_send_trade)
+	add_child(trade_dialog)
+	trade_content = VBoxContainer.new()
+	trade_dialog.add_child(trade_content)
+
+
+func _trade_column(parent: Control, owner_id: int, title: String) -> Dictionary:
+	var col: VBoxContainer = VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(col)
+	col.add_child(_label(title))
+	var sc: ScrollContainer = ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, 230)
+	col.add_child(sc)
+	var list: VBoxContainer = VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(list)
+	var boxes: Array = []
+	for i in game.squares.size():
+		if not game.s["props"].has(i) or game.s["props"][i]["owner"] != owner_id:
+			continue
+		var blocked: bool = false
+		for k in game.group_squares(i):
+			if game.s["props"][k]["houses"] > 0:
+				blocked = true
+		var cb: CheckBox = CheckBox.new()
+		cb.text = "%s%s" % [game.squares[i]["name"], " (hip.)" if game.s["props"][i]["mortgaged"] else ""]
+		cb.disabled = blocked
+		if blocked:
+			cb.tooltip_text = "Tiene casas en su grupo: véndelas antes"
+		list.add_child(cb)
+		boxes.append([i, cb])
+	if boxes.is_empty():
+		list.add_child(_label("(sin propiedades)"))
+	col.add_child(_label("Dinero:"))
+	var cash: SpinBox = SpinBox.new()
+	cash.min_value = 0
+	cash.max_value = int(game.s["players"][owner_id]["cash"])
+	col.add_child(cash)
+	return {"boxes": boxes, "cash": cash}
+
+
+func _open_trade(to: int) -> void:
+	if busy:
+		return
+	trade_from = _viewer_pid()
+	trade_to = to
+	_clear(trade_content)
+	var st: Dictionary = game.s
+	trade_content.add_child(_label("Trato entre %s y %s" % [st["players"][trade_from]["name"], st["players"][to]["name"]]))
+	var cols: HBoxContainer = HBoxContainer.new()
+	trade_content.add_child(cols)
+	trade_give = _trade_column(cols, trade_from, "Tú das")
+	trade_get = _trade_column(cols, to, "Tú recibes")
+	trade_dialog.popup_centered()
+
+
+func _picked(col: Dictionary) -> Array:
+	var res: Array = []
+	for e in col["boxes"]:
+		if e[1].button_pressed:
+			res.append(e[0])
+	return res
+
+
+func _send_trade() -> void:
+	_do({
+		"type": "trade_offer", "to": trade_to,
+		"give": {"cash": int(trade_give["cash"].value), "props": _picked(trade_give)},
+		"get": {"cash": int(trade_get["cash"].value), "props": _picked(trade_get)},
+	}, trade_from)
+
+
+# ---------- ficha de casilla ----------
 func _on_cell(i: int) -> void:
 	var sq: Dictionary = game.squares[i]
 	var t: String = "[b]%s[/b]" % sq["name"]

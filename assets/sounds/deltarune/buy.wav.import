@@ -3,12 +3,12 @@
 importer="wav"
 type="AudioStreamWAV"
 uid="uid://b7hk5huo82dds"
-path="res://.godot/imported/but.wav-3c75e9498740fbfc08b2589a117218a5.sample"
+path="res://.godot/imported/buy.wav-293eb4448293d35da1bd88c7ae50e388.sample"
 
 [deps]
 
-source_file="res://assets/sounds/deltarune/but.wav"
-dest_files=["res://.godot/imported/but.wav-3c75e9498740fbfc08b2589a117218a5.sample"]
+source_file="res://assets/sounds/deltarune/buy.wav"
+dest_files=["res://.godot/imported/buy.wav-293eb4448293d35da1bd88c7ae50e388.sample"]
 
 [params]
 

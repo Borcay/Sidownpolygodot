@@ -2,6 +2,7 @@ extends Control
 ## Dibuja el tablero, los dados y las fichas. No tiene reglas: solo lee el estado de GameState.
 
 signal cell_clicked(i: int)
+signal step_started
 
 var game = null
 var board: Dictionary = {}
@@ -203,6 +204,7 @@ func _set_token(u: float, m: Dictionary) -> void:
 func animate_moves(moves: Array) -> void:
     for k in moves.size():
         var m: Dictionary = moves[k]
+        step_started.emit()
         var tw: Tween = create_tween()
         tw.tween_method(_set_token.bind(m), 0.0, 1.0, 0.25)
         await tw.finished

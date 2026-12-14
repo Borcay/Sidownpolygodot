@@ -32,6 +32,7 @@ var squares: Array
 var cfg: Dictionary
 var s: Dictionary = {}
 var decks: Dictionary = {}
+var debug_allowed: bool = false   # lo activa la interfaz (solo anfitrión / modo local)
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -48,7 +49,7 @@ func _init(board_data: Dictionary) -> void:
         "phase": "lobby", "players": [], "turn": 0, "dice": [1, 1], "roll_seq": 0, "can_roll": false,
         "doubles": 0, "props": props, "pending_buy": {}, "debt": {}, "winner": -1, "log": [],
         "moves": [], "events": [], "ev_seq": 0, "roll_anim": 1, "trades": [], "trade_seq": 0,
-        "last_card": {}, "card_seq": 0,
+        "last_card": {}, "card_seq": 0, "infinite": {}, "forced_dice": [],
     }
 
 
@@ -256,6 +257,19 @@ func _next_turn() -> void:
 
 # ---------- acciones (lo único que debe llamar la interfaz o la red) ----------
 func act(pid: int, a: Dictionary) -> String:
+    _top_up()
+    var r: String = _act(pid, a)
+    _top_up()
+    return r
+
+
+func _top_up() -> void:
+    for pid in s["infinite"]:
+        if int(pid) < s["players"].size() and s["players"][pid]["cash"] < 100000:
+            s["players"][pid]["cash"] = 100000
+
+
+func _act(pid: int, a: Dictionary) -> String:
     var t: String = str(a.get("type", ""))
     if t != "start" and s["phase"] != "play":
         return "La partida no está en curso"
@@ -275,6 +289,7 @@ func act(pid: int, a: Dictionary) -> String:
         "trade_offer": return _trade_offer(pid, a)
         "trade_accept": return _trade_accept(pid, a)
         "trade_reject": return _trade_reject(pid, a)
+        "debug_money", "debug_infinite", "debug_buy_all", "debug_dice": return _debug(t, pid, a)
     return "Acción inválida"
 
 
@@ -304,6 +319,10 @@ func _roll(pid: int) -> String:
     var p: Dictionary = cur()
     var d1: int = rng.randi_range(1, 6)
     var d2: int = rng.randi_range(1, 6)
+    if s["forced_dice"].size() == 2:
+        d1 = int(s["forced_dice"][0])
+        d2 = int(s["forced_dice"][1])
+        s["forced_dice"] = []
     var dbl: bool = d1 == d2
     var total: int = d1 + d2
     s["dice"] = [d1, d2]
@@ -617,4 +636,31 @@ func _trade_reject(pid: int, a: Dictionary) -> String:
         _log("%s rechaza el trato de %s" % [s["players"][pid]["name"], s["players"][t["from"]]["name"]])
     else:
         _log("%s cancela su oferta" % s["players"][pid]["name"])
+    return ""
+
+
+# ---------- modo debug (solo si la interfaz lo permitió) ----------
+func _debug(t: String, pid: int, a: Dictionary) -> String:
+    if not debug_allowed:
+        return "El modo debug está desactivado"
+    var p: Dictionary = s["players"][pid]
+    match t:
+        "debug_money":
+            p["cash"] += int(a.get("amount", 10000))
+        "debug_infinite":
+            if s["infinite"].has(pid):
+                s["infinite"].erase(pid)
+            else:
+                s["infinite"][pid] = true
+        "debug_buy_all":
+            var n: int = 0
+            for i in s["props"]:
+                if s["props"][i]["owner"] == -1:
+                    s["props"][i]["owner"] = pid
+                    n += 1
+            s["pending_buy"] = {}
+            _log("[debug] %s se queda con %d propiedades libres" % [p["name"], n])
+            _ev("buy", pid)
+        "debug_dice":
+            s["forced_dice"] = [clampi(int(a.get("d1", 1)), 1, 6), clampi(int(a.get("d2", 1)), 1, 6)]
     return ""

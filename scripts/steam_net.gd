@@ -10,6 +10,7 @@ signal state_received(s: Dictionary)
 signal hello_received(sender: int, player_name: String)
 signal action_received(sender: int, a: Dictionary)
 signal error_received(msg: String)
+signal chat_received(sender: int, player_name: String, text: String)
 signal status(msg: String)
 
 const APP_ID: String = "480"   # Spacewar: App ID de pruebas de Steam
@@ -161,6 +162,10 @@ func send_action(a: Dictionary) -> void:
     _send({"k": "act", "a": a})
 
 
+func send_chat(text: String) -> void:
+    _send({"k": "chat", "name": my_name, "text": text})
+
+
 func send_error(to: int, msg: String) -> void:
     _send({"k": "err", "to": to, "msg": msg})
 
@@ -178,6 +183,8 @@ func _on_message(sender: Variant, text: Variant) -> void:
         "act":
             if is_host and m.get("a") is Dictionary:
                 action_received.emit(int(sender), m["a"])
+        "chat":
+            chat_received.emit(int(sender), str(m.get("name", "?")).left(14), str(m.get("text", "")).left(200))
         "err":
             if int(m.get("to", 0)) == my_id:
                 error_received.emit(str(m.get("msg", "")))

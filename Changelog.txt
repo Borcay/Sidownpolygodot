@@ -1,4 +1,4 @@
-Sidownpoly v0.1
+Sidownpoly v0.1 (2026/12/11)
 - Añadido tablero richup
    - Añadido prision	
    - Añadido vacaciones
@@ -9,3 +9,25 @@ Sidownpoly v0.1
 - Añadido compras
 - Añadido Hipotecas
 - Añadido Conexion con steam funcional
+
+Sidownpoly v0.2(2026/12/14)
+- Añadidos sonidos para varias acciones:
+   - Irse a la bancarrota 
+   - Construir casas/Hotel
+   - Comprar propiedad
+   - Caer en casilla de carta
+   - Darle a los dados
+   - Ir a la carcel
+   - Pagar renta a otro jugador
+   - Pasar por el START
+   - Pagar impuestos
+   - Cuando le toca turno al jugador
+   - Victoria
+- Añadido menu de opciones
+   - Opción de Volumen
+   - Elegir entre 3 packs de sonidos (Deltarune, Richup.io, Memes)
+   - Pantalla completa
+- Añadido chat en el modo online
+- Añadidos los tradeos
+- Añadido modo debug (tecla G)
+- Añadidos sonidos para el pack Deltarune
