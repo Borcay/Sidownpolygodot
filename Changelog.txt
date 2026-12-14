@@ -10,7 +10,7 @@ Sidownpoly v0.1 (2026/12/11)
 - Añadido Hipotecas
 - Añadido Conexion con steam funcional
 
-Sidownpoly v0.2(2026/12/14)
+Sidownpoly v0.2(2026/12/12)
 - Añadidos sonidos para varias acciones:
    - Irse a la bancarrota 
    - Construir casas/Hotel
@@ -31,3 +31,13 @@ Sidownpoly v0.2(2026/12/14)
 - Añadidos los tradeos
 - Añadido modo debug (tecla G)
 - Añadidos sonidos para el pack Deltarune
+
+SidownPoly v0.3(2026/12/14)
+- Añadida pantalla de inicio
+- Añadida musica de fondo en el menu de inicio y en partida
+- Añadido slider de musica en el menu de opciones
+- Añadida grafica de dinero al final de la partida
+- Añadido boton de reiniciar partida al acabar una
+- Eliminado sonido al avanzar casillas
+- Solucionado error donde no sonaba nada al momento de comprar una propiedad
+

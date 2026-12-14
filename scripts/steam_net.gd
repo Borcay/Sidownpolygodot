@@ -195,6 +195,7 @@ func publish_state(s: Dictionary) -> void:
     if not is_host or lobby_id == 0:
         return
     var copy: Dictionary = s.duplicate(true)
+    copy["history"] = _compact_history(s["history"]) if s["phase"] == "ended" else []
     var txt: String = ""
     for keep in [25, 15, 8, 3]:
         copy["log"] = s["log"].slice(-keep)
@@ -204,6 +205,17 @@ func publish_state(s: Dictionary) -> void:
     if txt.length() > MAX_STATE_CHARS:
         _log("Aviso: el estado mide %d caracteres, puede superar el límite de Steam" % txt.length())
     steam.setLobbyData(lobby_id, "state", txt)
+
+
+# Reduce el historial a ~60 puntos para no pasar el límite de datos del lobby.
+func _compact_history(h: Array) -> Array:
+    var maxn: int = 60
+    if h.size() <= maxn:
+        return h
+    var res: Array = []
+    for k in maxn:
+        res.append(h[int(round(float(k) * float(h.size() - 1) / float(maxn - 1)))])
+    return res
 
 
 func _read_state() -> void:

@@ -49,7 +49,7 @@ func _init(board_data: Dictionary) -> void:
         "phase": "lobby", "players": [], "turn": 0, "dice": [1, 1], "roll_seq": 0, "can_roll": false,
         "doubles": 0, "props": props, "pending_buy": {}, "debt": {}, "winner": -1, "log": [],
         "moves": [], "events": [], "ev_seq": 0, "roll_anim": 1, "trades": [], "trade_seq": 0,
-        "last_card": {}, "card_seq": 0, "infinite": {}, "forced_dice": [],
+        "last_card": {}, "card_seq": 0, "infinite": {}, "forced_dice": [], "round": 0, "history": [],
     }
 
 
@@ -246,11 +246,15 @@ func _draw_card(p: Dictionary, kind: String) -> void:
 
 func _next_turn() -> void:
     s["doubles"] = 0
+    var old_turn: int = int(s["turn"])
     var n: int = s["players"].size()
     while true:
         s["turn"] = (int(s["turn"]) + 1) % n
         if not s["players"][s["turn"]]["bankrupt"]:
             break
+    if int(s["turn"]) <= old_turn:
+        s["round"] += 1
+        _snapshot()
     s["can_roll"] = true
     _log("— Turno de %s —" % s["players"][s["turn"]]["name"])
 
@@ -271,10 +275,11 @@ func _top_up() -> void:
 
 func _act(pid: int, a: Dictionary) -> String:
     var t: String = str(a.get("type", ""))
-    if t != "start" and s["phase"] != "play":
+    if t != "start" and t != "restart" and s["phase"] != "play":
         return "La partida no está en curso"
     match t:
         "start": return _start(pid)
+        "restart": return _restart(pid)
         "roll": return _roll(pid)
         "buy": return _buy(pid)
         "decline": return _decline(pid)
@@ -305,6 +310,9 @@ func _start(pid: int) -> String:
     s["phase"] = "play"
     s["turn"] = 0
     s["can_roll"] = true
+    s["round"] = 0
+    s["history"] = []
+    _snapshot()
     _log("¡Comienza la partida! Turno de %s" % cur()["name"])
     return ""
 
@@ -462,6 +470,7 @@ func _bankrupt(pid: int) -> String:
     if alive.size() == 1:
         s["phase"] = "ended"
         s["winner"] = alive[0]["id"]
+        _snapshot(int(s["round"]) + 1)
         _ev("win", alive[0]["id"])
         _log("¡%s gana!" % alive[0]["name"])
     elif cur()["id"] == pid:
@@ -663,4 +672,47 @@ func _debug(t: String, pid: int, a: Dictionary) -> String:
             _ev("buy", pid)
         "debug_dice":
             s["forced_dice"] = [clampi(int(a.get("d1", 1)), 1, 6), clampi(int(a.get("d2", 1)), 1, 6)]
+    return ""
+
+
+# ---------- historial de dinero y reinicio ----------
+# Guarda el dinero de todos. "r" es el número de ciclo completo de jugadores (turno de la gráfica).
+func _snapshot(r: int = -1) -> void:
+    var c: Array = []
+    for p in s["players"]:
+        c.append(int(p["cash"]))
+    s["history"].append({"r": int(s["round"]) if r < 0 else r, "c": c})
+
+
+func _restart(_pid: int) -> String:
+    if s["phase"] != "ended":
+        return "La partida no ha terminado"
+    for p in s["players"]:
+        p["cash"] = int(cfg["startCash"])
+        p["pos"] = 0
+        p["in_jail"] = false
+        p["jail_turns"] = 0
+        p["bankrupt"] = false
+    for i in s["props"]:
+        s["props"][i] = {"owner": -1, "houses": 0, "mortgaged": false}
+    for kind in ["treasure", "surprise"]:
+        var l: Array = CARDS[kind].duplicate(true)
+        l.shuffle()
+        decks[kind] = {"l": l, "i": 0}
+    s["log"] = []
+    s["moves"] = []
+    s["trades"] = []
+    s["pending_buy"] = {}
+    s["debt"] = {}
+    s["winner"] = -1
+    s["infinite"] = {}
+    s["forced_dice"] = []
+    s["doubles"] = 0
+    s["round"] = 0
+    s["history"] = []
+    s["turn"] = 0
+    s["can_roll"] = true
+    s["phase"] = "play"
+    _snapshot()
+    _log("Nueva partida. Turno de %s" % cur()["name"])
     return ""

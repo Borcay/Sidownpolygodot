@@ -6,6 +6,8 @@ const GameStateScript = preload("res://scripts/game_state.gd")
 const BoardViewScript = preload("res://scripts/board_view.gd")
 const NetScript = preload("res://scripts/steam_net.gd")
 const AudioScript = preload("res://scripts/audio_manager.gd")
+const ChartScript = preload("res://scripts/money_chart.gd")
+const VERSION: String = "v0.3"
 const SETTINGS_PATH: String = "user://settings.cfg"
 
 var game = null
@@ -63,6 +65,11 @@ var join_edit: LineEdit
 var lobby_id_edit: LineEdit
 var dbg_d1: SpinBox
 var dbg_d2: SpinBox
+var title_screen: Control
+var end_overlay: Control
+var end_title: Label
+var chart: Control
+var music_slider: HSlider
 
 
 func _ready() -> void:
@@ -85,7 +92,8 @@ func _ready() -> void:
 	_build_options()
 	_build_trade_dialog()
 	board_view.setup(game, board_data)
-	board_view.step_started.connect(func() -> void: audio.play("step"))
+	_build_title()
+	audio.play_music("menu")
 	_refresh()
 
 
@@ -95,9 +103,11 @@ func _load_settings() -> void:
 	if cf.load(SETTINGS_PATH) == OK:
 		audio.volume = float(cf.get_value("audio", "volume", 0.6))
 		audio.pack_id = str(cf.get_value("audio", "pack", "deltarune"))
+		audio.music_volume = float(cf.get_value("audio", "music_volume", 0.4))
 		fullscreen = bool(cf.get_value("video", "fullscreen", false))
 	audio.load_pack(audio.pack_id)
 	audio.set_volume(audio.volume)
+	audio.set_music_volume(audio.music_volume)
 	if fullscreen:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
@@ -106,6 +116,7 @@ func _save_settings() -> void:
 	var cf: ConfigFile = ConfigFile.new()
 	cf.set_value("audio", "volume", audio.volume)
 	cf.set_value("audio", "pack", audio.pack_id)
+	cf.set_value("audio", "music_volume", audio.music_volume)
 	cf.set_value("video", "fullscreen", fullscreen)
 	cf.save(SETTINGS_PATH)
 
@@ -128,6 +139,29 @@ func _build_ui() -> void:
 	board_view.custom_minimum_size = Vector2(600, 600)
 	board_view.cell_clicked.connect(_on_cell)
 	hb.add_child(board_view)
+
+	# --- pantalla de fin de partida, en el centro del tablero ---
+	end_overlay = CenterContainer.new()
+	end_overlay.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	end_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	end_overlay.hide()
+	board_view.add_child(end_overlay)
+	var end_panel: PanelContainer = PanelContainer.new()
+	end_overlay.add_child(end_panel)
+	var end_v: VBoxContainer = VBoxContainer.new()
+	end_panel.add_child(end_v)
+	end_title = _label("")
+	end_title.add_theme_font_size_override("font_size", 24)
+	end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	end_v.add_child(end_title)
+	chart = ChartScript.new()
+	chart.custom_minimum_size = Vector2(420, 230)
+	end_v.add_child(chart)
+	var b_restart: Button = Button.new()
+	b_restart.text = "Reiniciar partida"
+	b_restart.pressed.connect(_do.bind({"type": "restart"}, -1))
+	end_v.add_child(b_restart)
+	board_view.resized.connect(_fit_overlay)
 
 	var side: VBoxContainer = VBoxContainer.new()
 	side.custom_minimum_size = Vector2(390, 0)
@@ -305,6 +339,14 @@ func _build_options() -> void:
 	vol_slider.value_changed.connect(_on_volume)
 	vol_slider.drag_ended.connect(func(_changed: bool) -> void: audio.play("buy"))
 	v.add_child(vol_slider)
+	v.add_child(_label("Volumen de la música"))
+	music_slider = HSlider.new()
+	music_slider.min_value = 0
+	music_slider.max_value = 100
+	music_slider.step = 1
+	music_slider.value = audio.music_volume * 100.0
+	music_slider.value_changed.connect(_on_music_volume)
+	v.add_child(music_slider)
 	v.add_child(_label("Pack de sonidos"))
 	pack_option = OptionButton.new()
 	var sel: int = 0
@@ -325,6 +367,11 @@ func _build_options() -> void:
 
 func _on_volume(value: float) -> void:
 	audio.set_volume(value / 100.0)
+	_save_settings()
+
+
+func _on_music_volume(value: float) -> void:
+	audio.set_music_volume(value / 100.0)
 	_save_settings()
 
 
@@ -410,6 +457,7 @@ func _steam_join() -> void:
 
 func _on_lobby_ready(id: int) -> void:
 	mode = "online"
+	title_screen.hide()
 	menu_box.hide()
 	setup_box.hide()
 	lobby_box.show()
@@ -448,10 +496,7 @@ func _on_action(sender: int, a: Dictionary) -> void:
 		net.send_error(sender, err)
 		return
 	net.publish_state(game.s)
-	if str(a.get("type", "")) == "roll":
-		await _play_roll()
-	else:
-		_refresh()
+	await _finish_action(a)
 
 
 # Solo los clientes: llegó un estado nuevo del anfitrión.
@@ -570,9 +615,16 @@ func _do(a: Dictionary, as_pid: int = -1) -> void:
 		return
 	if mode == "online":
 		net.publish_state(game.s)
-	if str(a["type"]) == "roll":
+	await _finish_action(a)
+
+
+func _finish_action(a: Dictionary) -> void:
+	var t: String = str(a.get("type", ""))
+	if t == "roll":
 		await _play_roll()
 	else:
+		if t == "restart":
+			board_view.sync_positions()
 		_refresh()
 
 
@@ -683,6 +735,8 @@ func _refresh() -> void:
 	_refresh_trades()
 	_refresh_props()
 	log_label.text = "\n".join(PackedStringArray(st["log"]))
+	_refresh_end()
+	audio.play_music("menu" if st["phase"] == "lobby" else "game")
 	if not busy:
 		_play_events()
 		_check_turn()
@@ -886,3 +940,58 @@ func _on_cell(i: int) -> void:
 	if game.s["props"].has(i) and game.s["props"][i]["owner"] >= 0:
 		t += "\nDueño: %s" % game.s["players"][game.s["props"][i]["owner"]]["name"]
 	info_label.text = t
+
+
+# ---------- pantalla de título y fin de partida ----------
+func _build_title() -> void:
+	title_screen = ColorRect.new()
+	title_screen.color = Color("#0f0d1a")
+	title_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(title_screen)
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_screen.add_child(center)
+	var v: VBoxContainer = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	center.add_child(v)
+	var t: Label = _label("Sidownopoly")
+	t.add_theme_font_size_override("font_size", 72)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var b_play: Button = Button.new()
+	b_play.text = "Jugar"
+	b_play.custom_minimum_size = Vector2(220, 52)
+	b_play.pressed.connect(func() -> void: title_screen.hide())
+	v.add_child(b_play)
+	var b_opts: Button = Button.new()
+	b_opts.text = "Opciones"
+	b_opts.custom_minimum_size = Vector2(220, 44)
+	b_opts.pressed.connect(func() -> void: options_dialog.popup_centered())
+	v.add_child(b_opts)
+	var ver: Label = _label(VERSION)
+	ver.anchor_top = 1.0
+	ver.anchor_bottom = 1.0
+	ver.offset_left = 14.0
+	ver.offset_top = -32.0
+	ver.offset_right = 140.0
+	ver.offset_bottom = -8.0
+	title_screen.add_child(ver)
+
+
+func _fit_overlay() -> void:
+	var w: float = minf(board_view.size.x, board_view.size.y)
+	end_overlay.position = Vector2.ZERO
+	end_overlay.size = Vector2(w, w)
+
+
+func _refresh_end() -> void:
+	var st: Dictionary = game.s
+	var show_it: bool = st["phase"] == "ended" and not busy
+	end_overlay.visible = show_it
+	if not show_it:
+		return
+	var w: Dictionary = st["players"][int(st["winner"])]
+	end_title.text = "¡Ganó %s!" % w["name"]
+	end_title.add_theme_color_override("font_color", Color(w["color"]))
+	chart.set_data(st["history"], st["players"])
+	_fit_overlay()

@@ -1,1 +1,4 @@
 res://scripts/main.gd
+res://scripts/audio_manager.gd
+res://scripts/game_state.gd
+res://scripts/steam_net.gd
