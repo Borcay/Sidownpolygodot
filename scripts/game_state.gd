@@ -1,5 +1,5 @@
 extends RefCounted
-## Motor de reglas de Sidownopoly (port de game.js). Solo maneja datos, no dibuja nada.
+## Motor de reglas de Sidownpoly (port de game.js). Solo maneja datos, no dibuja nada.
 ## Todo el estado vive en `s` (un Dictionary) para poder enviarlo por red más adelante.
 ## Los jugadores se identifican por su índice (0, 1, 2...). act() devuelve "" si salió bien o el texto del error.
 
@@ -49,7 +49,8 @@ func _init(board_data: Dictionary) -> void:
         "phase": "lobby", "players": [], "turn": 0, "dice": [1, 1], "roll_seq": 0, "can_roll": false,
         "doubles": 0, "props": props, "pending_buy": {}, "debt": {}, "winner": -1, "log": [],
         "moves": [], "events": [], "ev_seq": 0, "roll_anim": 1, "trades": [], "trade_seq": 0,
-        "last_card": {}, "card_seq": 0, "infinite": {}, "forced_dice": [], "round": 0, "history": [],
+        "last_card": {}, "card_seq": 0, "infinite": {}, "forced_dice": [], "round": 0, "history": [], "pot": 0, "auction": {},
+        "rules": {"double_rent_fullset": true, "vacation_cash": false, "auction": false, "no_rent_in_jail": false, "mortgage": true, "even_build": true, "start_cash": 1500, "random_order": false},
     }
 
 
@@ -110,7 +111,7 @@ func rent_of(idx: int) -> int:
     if sq["type"] == "utility":
         return (int(s["dice"][0]) + int(s["dice"][1])) * int(cfg["utilityMult"][_count(o, "utility") - 1])
     var r: int = int(sq["rent"][pr["houses"]])
-    if pr["houses"] == 0 and owns_group(o, idx):
+    if s["rules"]["double_rent_fullset"] and pr["houses"] == 0 and owns_group(o, idx):
         r *= 2
     return r
 
@@ -135,6 +136,8 @@ func _charge(p: Dictionary, amount: int, to: int) -> void:
         p["cash"] -= amount
         if to >= 0:
             s["players"][to]["cash"] += amount
+        else:
+            _to_pot(amount)
     else:
         s["debt"] = {"pid": p["id"], "amount": amount, "to": to}
         _log("%s debe $%d. Debe vender/hipotecar o declararse en bancarrota" % [p["name"], amount])
@@ -180,7 +183,12 @@ func _land(p: Dictionary) -> void:
                 s["pending_buy"] = {"pid": p["id"], "idx": p["pos"]}
             else:
                 _log("%s no tiene dinero para comprarla" % p["name"])
+                if s["rules"]["auction"]:
+                    _start_auction(int(p["pos"]), int(p["id"]))
         elif pr["owner"] != p["id"] and not pr["mortgaged"]:
+            if s["rules"]["no_rent_in_jail"] and s["players"][pr["owner"]]["in_jail"]:
+                _log("El dueño está en prisión: no se cobra renta")
+                return
             var r: int = rent_of(p["pos"])
             _log("%s paga $%d de renta a %s" % [p["name"], r, s["players"][pr["owner"]]["name"]])
             _ev("rent", p["id"])
@@ -198,6 +206,12 @@ func _land(p: Dictionary) -> void:
         _draw_card(p, t)
     elif t == "gotojail":
         _jail(p)
+    elif t == "vacation":
+        if s["rules"]["vacation_cash"] and int(s["pot"]) > 0:
+            _log("%s se lleva $%d de las vacaciones" % [p["name"], int(s["pot"])])
+            p["cash"] += int(s["pot"])
+            s["pot"] = 0
+            _ev("salary", p["id"])
 
 
 func _draw_card(p: Dictionary, kind: String) -> void:
@@ -275,11 +289,14 @@ func _top_up() -> void:
 
 func _act(pid: int, a: Dictionary) -> String:
     var t: String = str(a.get("type", ""))
-    if t != "start" and t != "restart" and s["phase"] != "play":
+    if t != "start" and t != "restart" and t != "set_rule" and s["phase"] != "play":
         return "La partida no está en curso"
     match t:
         "start": return _start(pid)
         "restart": return _restart(pid)
+        "set_rule": return _set_rule(pid, a)
+        "auction_bid": return _auction_bid(pid, a)
+        "auction_pass": return _auction_pass(pid)
         "roll": return _roll(pid)
         "buy": return _buy(pid)
         "decline": return _decline(pid)
@@ -303,6 +320,14 @@ func _start(pid: int) -> String:
         return "Solo el anfitrión puede iniciar"
     if s["players"].size() < 2:
         return "Mínimo 2 jugadores"
+    for p in s["players"]:
+        p["cash"] = int(s["rules"]["start_cash"])
+    if s["rules"]["random_order"]:
+        var arr: Array = s["players"].duplicate()
+        arr.shuffle()
+        for k in arr.size():
+            arr[k]["id"] = k
+        s["players"] = arr
     for kind in ["treasure", "surprise"]:
         var l: Array = CARDS[kind].duplicate(true)
         l.shuffle()
@@ -322,7 +347,7 @@ func _roll(pid: int) -> String:
         return "No es tu turno"
     if not s["can_roll"]:
         return "Ya tiraste"
-    if not s["debt"].is_empty() or not s["pending_buy"].is_empty():
+    if not s["debt"].is_empty() or not s["pending_buy"].is_empty() or not s["auction"].is_empty():
         return "Resuelve lo pendiente"
     var p: Dictionary = cur()
     var d1: int = rng.randi_range(1, 6)
@@ -390,6 +415,8 @@ func _decline(pid: int) -> String:
     if b.is_empty() or b["pid"] != pid:
         return "Nada que rechazar"
     s["pending_buy"] = {}
+    if s["rules"]["auction"]:
+        _start_auction(int(b["idx"]), pid)
     return ""
 
 
@@ -402,6 +429,7 @@ func _pay_jail(pid: int) -> String:
     p["cash"] -= int(cfg["jailFine"])
     p["in_jail"] = false
     p["jail_turns"] = 0
+    _to_pot(int(cfg["jailFine"]))
     _log("%s paga $%d para salir" % [p["name"], int(cfg["jailFine"])])
     return ""
 
@@ -411,7 +439,7 @@ func _end_turn(pid: int) -> String:
         return "No es tu turno"
     if s["can_roll"]:
         return "Aún debes tirar"
-    if not s["pending_buy"].is_empty() or not s["debt"].is_empty():
+    if not s["pending_buy"].is_empty() or not s["debt"].is_empty() or not s["auction"].is_empty():
         return "Resuelve lo pendiente"
     _next_turn()
     return ""
@@ -427,6 +455,8 @@ func _pay_debt(pid: int) -> String:
     p["cash"] -= int(d["amount"])
     if d["to"] >= 0:
         s["players"][d["to"]]["cash"] += int(d["amount"])
+    else:
+        _to_pot(int(d["amount"]))
     s["debt"] = {}
     return ""
 
@@ -457,6 +487,8 @@ func _bankrupt(pid: int) -> String:
         if t["from"] != pid and t["to"] != pid:
             keep.append(t)
     s["trades"] = keep
+    if not s["auction"].is_empty():
+        _auction_drop(pid)
     if not s["debt"].is_empty() and s["debt"]["pid"] == pid:
         s["debt"] = {}
     if not s["pending_buy"].is_empty() and s["pending_buy"]["pid"] == pid:
@@ -471,6 +503,7 @@ func _bankrupt(pid: int) -> String:
         s["phase"] = "ended"
         s["winner"] = alive[0]["id"]
         _snapshot(int(s["round"]) + 1)
+        s["auction"] = {}
         _ev("win", alive[0]["id"])
         _log("¡%s gana!" % alive[0]["name"])
     elif cur()["id"] == pid:
@@ -499,7 +532,7 @@ func _build(pid: int, a: Dictionary) -> String:
     var pr: Dictionary = s["props"][idx]
     if pr["houses"] >= 5:
         return "Máximo nivel"
-    if pr["houses"] > levels.min():
+    if s["rules"]["even_build"] and pr["houses"] > levels.min():
         return "Construye parejo en el grupo"
     var p: Dictionary = s["players"][pid]
     var cost: int = int(squares[idx]["houseCost"])
@@ -519,7 +552,7 @@ func _sell_house(pid: int, a: Dictionary) -> String:
     var levels: Array = []
     for k in group_squares(idx):
         levels.append(s["props"][k]["houses"])
-    if s["props"][idx]["houses"] < levels.max():
+    if s["rules"]["even_build"] and s["props"][idx]["houses"] < levels.max():
         return "Vende parejo en el grupo"
     s["players"][pid]["cash"] += int(squares[idx]["houseCost"]) / 2
     s["props"][idx]["houses"] -= 1
@@ -527,6 +560,8 @@ func _sell_house(pid: int, a: Dictionary) -> String:
 
 
 func _mortgage(pid: int, a: Dictionary) -> String:
+    if not s["rules"]["mortgage"]:
+        return "La hipoteca está desactivada en esta partida"
     var idx: int = _owned(pid, a)
     if idx < 0 or s["props"][idx]["mortgaged"]:
         return "No puedes"
@@ -539,6 +574,8 @@ func _mortgage(pid: int, a: Dictionary) -> String:
 
 
 func _unmortgage(pid: int, a: Dictionary) -> String:
+    if not s["rules"]["mortgage"]:
+        return "La hipoteca está desactivada en esta partida"
     var idx: int = _owned(pid, a)
     if idx < 0 or not s["props"][idx]["mortgaged"]:
         return "No está hipotecada"
@@ -688,7 +725,7 @@ func _restart(_pid: int) -> String:
     if s["phase"] != "ended":
         return "La partida no ha terminado"
     for p in s["players"]:
-        p["cash"] = int(cfg["startCash"])
+        p["cash"] = int(s["rules"]["start_cash"])
         p["pos"] = 0
         p["in_jail"] = false
         p["jail_turns"] = 0
@@ -704,6 +741,8 @@ func _restart(_pid: int) -> String:
     s["trades"] = []
     s["pending_buy"] = {}
     s["debt"] = {}
+    s["auction"] = {}
+    s["pot"] = 0
     s["winner"] = -1
     s["infinite"] = {}
     s["forced_dice"] = []
@@ -716,3 +755,122 @@ func _restart(_pid: int) -> String:
     _snapshot()
     _log("Nueva partida. Turno de %s" % cur()["name"])
     return ""
+
+
+# ---------- reglas de la partida ----------
+func _set_rule(pid: int, a: Dictionary) -> String:
+    if s["phase"] != "lobby":
+        return "Las reglas solo se cambian antes de empezar"
+    if pid != 0:
+        return "Solo el anfitrión puede cambiar las reglas"
+    var key: String = str(a.get("key", ""))
+    if not s["rules"].has(key):
+        return "Regla inválida"
+    if key == "start_cash":
+        var v: int = clampi(int(a.get("value", 1500)), 0, 1000000)
+        s["rules"][key] = v
+        for p in s["players"]:
+            p["cash"] = v
+    else:
+        s["rules"][key] = bool(a.get("value", false))
+    return ""
+
+
+# Dinero de impuestos y pagos al banco: se acumula para quien caiga en Vacation (si la regla está activa).
+func _to_pot(amount: int) -> void:
+    if s["rules"]["vacation_cash"]:
+        s["pot"] += amount
+
+
+# ---------- subasta (por turnos: ofertar más o pasar; quien pasa queda fuera) ----------
+func _start_auction(idx: int, starter: int) -> void:
+    var active: Array = []
+    for p in s["players"]:
+        if not p["bankrupt"]:
+            active.append(int(p["id"]))
+    var n: int = s["players"].size()
+    var first: int = starter
+    for k in range(1, n + 1):
+        var cand: int = (starter + k) % n
+        if active.has(cand):
+            first = cand
+            break
+    s["auction"] = {"idx": idx, "bid": 0, "bidder": -1, "active": active, "turn": first}
+    _log("Subasta de %s: se vende al mejor postor" % squares[idx]["name"])
+
+
+func _auction_bid(pid: int, a: Dictionary) -> String:
+    var au: Dictionary = s["auction"]
+    if au.is_empty() or int(au["turn"]) != pid:
+        return "No es tu turno en la subasta"
+    var amount: int = int(a.get("amount", 0))
+    if amount <= int(au["bid"]):
+        return "Tu oferta debe superar $%d" % int(au["bid"])
+    if amount > int(s["players"][pid]["cash"]):
+        return "No tienes tanto dinero"
+    au["bid"] = amount
+    au["bidder"] = pid
+    _log("%s ofrece $%d por %s" % [s["players"][pid]["name"], amount, squares[int(au["idx"])]["name"]])
+    _auction_advance(true)
+    return ""
+
+
+func _auction_pass(pid: int) -> String:
+    var au: Dictionary = s["auction"]
+    if au.is_empty() or int(au["turn"]) != pid:
+        return "No es tu turno en la subasta"
+    au["active"].erase(pid)
+    _log("%s pasa" % s["players"][pid]["name"])
+    _auction_advance(true)
+    return ""
+
+
+func _auction_drop(pid: int) -> void:
+    var au: Dictionary = s["auction"]
+    au["active"].erase(pid)
+    if int(au["bidder"]) == pid:
+        au["bidder"] = -1
+        au["bid"] = 0
+    _auction_advance(int(au["turn"]) == pid)
+
+
+func _auction_advance(move_turn: bool) -> void:
+    var au: Dictionary = s["auction"]
+    var active: Array = au["active"]
+    var bidder: int = int(au["bidder"])
+    var others: Array = []
+    for x in active:
+        if int(x) != bidder:
+            others.append(int(x))
+    if bidder >= 0 and others.is_empty():
+        _auction_finish()
+        return
+    if bidder < 0 and active.is_empty():
+        _log("Nadie ofertó: %s queda sin dueño" % squares[int(au["idx"])]["name"])
+        s["auction"] = {}
+        return
+    if not move_turn:
+        return
+    var n: int = s["players"].size()
+    var from_turn: int = int(au["turn"])
+    for k in range(1, n + 1):
+        var cand: int = (from_turn + k) % n
+        if active.has(cand) and cand != bidder:
+            au["turn"] = cand
+            return
+
+
+func _auction_finish() -> void:
+    var au: Dictionary = s["auction"]
+    var bidder: int = int(au["bidder"])
+    var idx: int = int(au["idx"])
+    var bid: int = int(au["bid"])
+    var p: Dictionary = s["players"][bidder]
+    if p["cash"] >= bid:
+        p["cash"] -= bid
+        s["props"][idx]["owner"] = bidder
+        _log("%s gana la subasta de %s por $%d" % [p["name"], squares[idx]["name"], bid])
+        _ev("buy", bidder)
+    else:
+        _log("%s no pudo pagar: %s queda sin dueño" % [p["name"], squares[idx]["name"]])
+    s["auction"] = {}

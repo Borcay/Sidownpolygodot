@@ -110,7 +110,7 @@ func _on_lobby_created(result: Variant, id: Variant) -> void:
         _say("No se pudo crear la sala (código %s). Con Spacewar a veces falla: prueba de nuevo en unos minutos." % str(result))
         return
     lobby_id = int(id)
-    steam.setLobbyData(lobby_id, "game", "Sidownopoly")
+    steam.setLobbyData(lobby_id, "game", "Sidownpoly")
     steam.setLobbyJoinable(lobby_id, true)
     _say("Sala creada")
     lobby_ready.emit(lobby_id)

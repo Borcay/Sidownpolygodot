@@ -41,3 +41,19 @@ SidownPoly v0.3(2026/12/14)
 - Eliminado sonido al avanzar casillas
 - Solucionado error donde no sonaba nada al momento de comprar una propiedad
 
+SidownPoly v0.4(2026/12/14)
+- Botones e historial de la partida ahora aparecen (bajo los dados en medio del tablero) en vez de a la izquierda 
+- Añadidas subastas
+- Añadida función a la casilla de vacaciones
+- Añadidas reglas de la partida
+   - x2 de renta en sets completos
+   - Dinero de vacaciones
+   - Subasta
+   - No renta en prision
+   - Hipotecas
+   - Construcción pareja
+   - Dinero incial
+   - Orden de jugadores aleatorio
+- Arreglado Sidownopoly - > Sidownpoly
+
+

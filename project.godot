@@ -1,9 +1,9 @@
-; Proyecto Sidownopoly
+; Proyecto Sidownpoly
 config_version=5
 
 [application]
 
-config/name="Sidownopoly"
+config/name="Sidownpoly"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7")
 

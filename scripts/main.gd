@@ -7,7 +7,17 @@ const BoardViewScript = preload("res://scripts/board_view.gd")
 const NetScript = preload("res://scripts/steam_net.gd")
 const AudioScript = preload("res://scripts/audio_manager.gd")
 const ChartScript = preload("res://scripts/money_chart.gd")
-const VERSION: String = "v0.3"
+const VERSION: String = "v0.4"
+const RULE_INFO: Array = [
+	{"key": "double_rent_fullset", "title": "x2 de renta en sets completos", "desc": "Si un jugador tiene todo un grupo de color, la renta base se duplica."},
+	{"key": "vacation_cash", "title": "Dinero de vacaciones", "desc": "Quien caiga en Vacation se queda con todo el dinero recaudado de impuestos y pagos al banco."},
+	{"key": "auction", "title": "Subasta", "desc": "Si alguien decide no comprar la propiedad en la que cayó, se vende al mejor postor."},
+	{"key": "no_rent_in_jail", "title": "No cobrar renta si el dueño está en prisión", "desc": "No se cobra renta al caer en propiedades cuyo dueño está en prisión."},
+	{"key": "mortgage", "title": "Hipoteca", "desc": "Hipoteca propiedades para ganar el 50% de su costo, pero no cobrarás renta cuando otros caigan en ellas."},
+	{"key": "even_build", "title": "Construcción pareja", "desc": "Las casas y hoteles deben construirse y venderse de forma pareja dentro de un grupo."},
+	{"key": "start_cash", "title": "Dinero inicial", "desc": "Cuánto dinero recibe cada jugador al empezar. Escríbelo con el teclado."},
+	{"key": "random_order", "title": "Orden de jugadores aleatorio", "desc": "Reordena a los jugadores al azar al comenzar la partida."},
+]
 const SETTINGS_PATH: String = "user://settings.cfg"
 
 var game = null
@@ -30,7 +40,6 @@ var last_turn: int = -1
 var turn_primed: bool = false
 var seen_trades: Dictionary = {}
 var trades_primed: bool = false
-var chat_unread: int = 0
 var trade_from: int = -1
 var trade_to: int = -1
 var trade_give: Dictionary = {}
@@ -46,7 +55,6 @@ var actions_box: HFlowContainer
 var trades_box: VBoxContainer
 var info_label: RichTextLabel
 var props_box: VBoxContainer
-var tabs: TabContainer
 var log_label: RichTextLabel
 var chat_box: VBoxContainer
 var chat_log: RichTextLabel
@@ -70,6 +78,10 @@ var end_overlay: Control
 var end_title: Label
 var chart: Control
 var music_slider: HSlider
+var center_ui: Control
+var rules_scroll: ScrollContainer
+var cash_spin: SpinBox
+var rule_checks: Dictionary = {}
 
 
 func _ready() -> void:
@@ -161,6 +173,25 @@ func _build_ui() -> void:
 	b_restart.text = "Reiniciar partida"
 	b_restart.pressed.connect(_do.bind({"type": "restart"}, -1))
 	end_v.add_child(b_restart)
+
+	# --- centro del tablero: dados -> botones -> historial (o las reglas antes de empezar) ---
+	center_ui = Control.new()
+	center_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board_view.add_child(center_ui)
+	var cv: VBoxContainer = VBoxContainer.new()
+	cv.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cv.add_theme_constant_override("separation", 8)
+	center_ui.add_child(cv)
+	actions_box = HFlowContainer.new()
+	actions_box.alignment = FlowContainer.ALIGNMENT_CENTER
+	cv.add_child(actions_box)
+	log_label = RichTextLabel.new()
+	log_label.bbcode_enabled = true
+	log_label.scroll_following = true
+	log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cv.add_child(log_label)
+	_build_rules_panel(cv)
 	board_view.resized.connect(_fit_overlay)
 
 	var side: VBoxContainer = VBoxContainer.new()
@@ -169,7 +200,7 @@ func _build_ui() -> void:
 
 	var head: HBoxContainer = HBoxContainer.new()
 	side.add_child(head)
-	var title: Label = _label("Sidownopoly")
+	var title: Label = _label("Sidownpoly")
 	title.add_theme_font_size_override("font_size", 28)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
@@ -210,10 +241,7 @@ func _build_ui() -> void:
 	spin.max_value = 8
 	spin.value = 2
 	setup_box.add_child(spin)
-	var start_btn: Button = Button.new()
-	start_btn.text = "Iniciar partida"
-	start_btn.pressed.connect(_on_start_local)
-	setup_box.add_child(start_btn)
+	setup_box.add_child(_label("Ajusta las reglas en el tablero y pulsa Iniciar partida."))
 
 	# --- sala de Steam ---
 	lobby_box = VBoxContainer.new()
@@ -264,8 +292,6 @@ func _build_ui() -> void:
 
 	players_box = VBoxContainer.new()
 	side.add_child(players_box)
-	actions_box = HFlowContainer.new()
-	side.add_child(actions_box)
 	trades_box = VBoxContainer.new()
 	side.add_child(trades_box)
 
@@ -282,18 +308,12 @@ func _build_ui() -> void:
 	props_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(props_box)
 
-	# --- historial y chat en pestañas ---
-	tabs = TabContainer.new()
-	tabs.custom_minimum_size = Vector2(0, 190)
-	tabs.tab_changed.connect(_on_tab_changed)
-	side.add_child(tabs)
-	log_label = RichTextLabel.new()
-	log_label.name = "Historial"
-	log_label.scroll_following = true
-	tabs.add_child(log_label)
+	# --- chat (solo online) ---
 	chat_box = VBoxContainer.new()
-	chat_box.name = "Chat"
-	tabs.add_child(chat_box)
+	chat_box.custom_minimum_size = Vector2(0, 170)
+	chat_box.hide()
+	side.add_child(chat_box)
+	chat_box.add_child(_label("Chat"))
 	chat_log = RichTextLabel.new()
 	chat_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	chat_log.scroll_following = true
@@ -303,7 +323,6 @@ func _build_ui() -> void:
 	chat_edit.max_length = 200
 	chat_edit.text_submitted.connect(_on_chat_submit)
 	chat_box.add_child(chat_edit)
-	tabs.set_tab_hidden(1, true)
 
 	var bk: Button = Button.new()
 	bk.text = "Bancarrota"
@@ -461,7 +480,7 @@ func _on_lobby_ready(id: int) -> void:
 	menu_box.hide()
 	setup_box.hide()
 	lobby_box.show()
-	tabs.set_tab_hidden(1, false)
+	chat_box.show()
 	lobby_id_edit.text = str(id)
 	if net.is_host:
 		my_pid = game.add_player(net.my_name, str(net.my_id))
@@ -565,19 +584,6 @@ func _add_chat(pname: String, color: Color, text: String, notify: bool) -> void:
 	chat_log.add_text(text + "\n")
 	if notify:
 		audio.play("chat")
-		if tabs.current_tab != 1:
-			chat_unread += 1
-			_update_chat_title()
-
-
-func _on_tab_changed(i: int) -> void:
-	if i == 1:
-		chat_unread = 0
-		_update_chat_title()
-
-
-func _update_chat_title() -> void:
-	tabs.set_tab_title(1, "Chat (%d)" % chat_unread if chat_unread > 0 else "Chat")
 
 
 # ---------- acciones ----------
@@ -586,6 +592,8 @@ func _actor() -> int:
 	var st: Dictionary = game.s
 	if not st["debt"].is_empty():
 		return int(st["debt"]["pid"])
+	if not st["auction"].is_empty():
+		return int(st["auction"]["turn"])
 	if not st["pending_buy"].is_empty():
 		return int(st["pending_buy"]["pid"])
 	return int(game.cur()["id"])
@@ -604,7 +612,9 @@ func _do(a: Dictionary, as_pid: int = -1) -> void:
 	if mode == "online" and not net.is_host:
 		net.send_action(a)
 		return
-	var pid: int = _actor()
+	var pid: int = 0
+	if game.s["phase"] == "play":
+		pid = _actor()
 	if mode == "online":
 		pid = my_pid
 	elif as_pid >= 0:
@@ -625,6 +635,8 @@ func _finish_action(a: Dictionary) -> void:
 	else:
 		if t == "restart":
 			board_view.sync_positions()
+		if t == "start":
+			_rebuild_pid_map()
 		_refresh()
 
 
@@ -731,11 +743,15 @@ func _refresh() -> void:
 			tb.pressed.connect(_open_trade.bind(int(p["id"])))
 			prow.add_child(tb)
 		players_box.add_child(prow)
+	if st["rules"]["vacation_cash"] and st["phase"] != "lobby":
+		players_box.add_child(_label("Bote de vacaciones: $%d" % int(st["pot"])))
 	_refresh_actions()
 	_refresh_trades()
 	_refresh_props()
-	log_label.text = "\n".join(PackedStringArray(st["log"]))
+	log_label.text = _log_bbcode(st["log"])
+	_refresh_rules()
 	_refresh_end()
+	_fit_overlay()
 	audio.play_music("menu" if st["phase"] == "lobby" else "game")
 	if not busy:
 		_play_events()
@@ -749,7 +765,12 @@ func _refresh_actions() -> void:
 	if busy or mode == "menu":
 		return
 	if st["phase"] == "lobby":
-		if mode == "online":
+		if mode == "local":
+			var b_go: Button = Button.new()
+			b_go.text = "Iniciar partida"
+			b_go.pressed.connect(_on_start_local)
+			actions_box.add_child(b_go)
+		elif mode == "online":
 			if net.is_host:
 				_btn(actions_box, "Iniciar partida", {"type": "start"}, st["players"].size() < 2)
 			else:
@@ -757,6 +778,20 @@ func _refresh_actions() -> void:
 		return
 	if st["phase"] == "ended":
 		actions_box.add_child(_label("Ganador: %s" % st["players"][int(st["winner"])]["name"]))
+		return
+	if not st["auction"].is_empty():
+		var au: Dictionary = st["auction"]
+		var bid: int = int(au["bid"])
+		var who: String = "nadie" if int(au["bidder"]) < 0 else str(st["players"][int(au["bidder"])]["name"])
+		actions_box.add_child(_label("Subasta de %s - oferta: $%d (%s)" % [game.squares[int(au["idx"])]["name"], bid, who]))
+		var turn_pid: int = int(au["turn"])
+		if mode == "online" and turn_pid != my_pid:
+			actions_box.add_child(_label("Turno de %s..." % st["players"][turn_pid]["name"]))
+			return
+		var cash_t: int = int(st["players"][turn_pid]["cash"])
+		for inc in [10, 50, 100]:
+			_btn(actions_box, "+$%d" % inc, {"type": "auction_bid", "amount": bid + inc}, cash_t < bid + inc)
+		_btn(actions_box, "Pasar", {"type": "auction_pass"})
 		return
 	var actor: int = _actor()
 	if mode == "online" and actor != my_pid:
@@ -799,10 +834,11 @@ func _refresh_props() -> void:
 		if game.squares[i]["type"] == "property":
 			_btn(row, "+", {"type": "build", "idx": i})
 			_btn(row, "-", {"type": "sell_house", "idx": i})
-		if pr["mortgaged"]:
-			_btn(row, "Deship.", {"type": "unmortgage", "idx": i})
-		else:
-			_btn(row, "Hip.", {"type": "mortgage", "idx": i})
+		if st["rules"]["mortgage"]:
+			if pr["mortgaged"]:
+				_btn(row, "Deship.", {"type": "unmortgage", "idx": i})
+			else:
+				_btn(row, "Hip.", {"type": "mortgage", "idx": i})
 		props_box.add_child(row)
 	if not any:
 		props_box.add_child(_label("(sin propiedades)"))
@@ -954,7 +990,7 @@ func _build_title() -> void:
 	var v: VBoxContainer = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	center.add_child(v)
-	var t: Label = _label("Sidownopoly")
+	var t: Label = _label("Sidownpoly")
 	t.add_theme_font_size_override("font_size", 72)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
@@ -979,15 +1015,25 @@ func _build_title() -> void:
 
 
 func _fit_overlay() -> void:
-	var w: float = minf(board_view.size.x, board_view.size.y)
-	end_overlay.position = Vector2.ZERO
+	if center_ui == null or end_overlay == null or game == null:
+		return
+	var o: Vector2 = board_view.origin()
+	var w: float = board_view.board_size()
+	var cn: float = w * 84.0 / 720.0
+	end_overlay.position = o
 	end_overlay.size = Vector2(w, w)
+	var top: float = w * 208.0 / 720.0
+	if game.s["phase"] == "lobby":
+		top = cn + 10.0
+	center_ui.position = o + Vector2(cn + 10.0, top)
+	center_ui.size = Vector2(w - 2.0 * cn - 20.0, w - cn - 10.0 - top)
 
 
 func _refresh_end() -> void:
 	var st: Dictionary = game.s
 	var show_it: bool = st["phase"] == "ended" and not busy
 	end_overlay.visible = show_it
+	center_ui.visible = mode != "menu" and st["phase"] != "ended"
 	if not show_it:
 		return
 	var w: Dictionary = st["players"][int(st["winner"])]
@@ -995,3 +1041,86 @@ func _refresh_end() -> void:
 	end_title.add_theme_color_override("font_color", Color(w["color"]))
 	chart.set_data(st["history"], st["players"])
 	_fit_overlay()
+
+
+# ---------- reglas de la partida (se muestran en el centro antes de empezar) ----------
+func _build_rules_panel(parent: Control) -> void:
+	rules_scroll = ScrollContainer.new()
+	rules_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rules_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rules_scroll.hide()
+	parent.add_child(rules_scroll)
+	var list: VBoxContainer = VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rules_scroll.add_child(list)
+	var head: Label = _label("Reglas de la partida")
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	list.add_child(head)
+	for info in RULE_INFO:
+		var key: String = str(info["key"])
+		list.add_child(HSeparator.new())
+		if key == "start_cash":
+			var row: HBoxContainer = HBoxContainer.new()
+			var tl: Label = _label(str(info["title"]))
+			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(tl)
+			cash_spin = SpinBox.new()
+			cash_spin.min_value = 0
+			cash_spin.max_value = 1000000
+			cash_spin.step = 1
+			cash_spin.custom_arrow_step = 100
+			cash_spin.prefix = "$"
+			cash_spin.value_changed.connect(_on_cash_rule)
+			row.add_child(cash_spin)
+			list.add_child(row)
+		else:
+			var cb: CheckButton = CheckButton.new()
+			cb.text = str(info["title"])
+			cb.toggled.connect(_on_rule_toggled.bind(key))
+			list.add_child(cb)
+			rule_checks[key] = cb
+		var d: Label = _label(str(info["desc"]))
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d.add_theme_font_size_override("font_size", 11)
+		d.modulate = Color(1, 1, 1, 0.6)
+		list.add_child(d)
+
+
+func _on_rule_toggled(on: bool, key: String) -> void:
+	_do({"type": "set_rule", "key": key, "value": on})
+
+
+func _on_cash_rule(value: float) -> void:
+	_do({"type": "set_rule", "key": "start_cash", "value": int(value)})
+
+
+func _refresh_rules() -> void:
+	var st: Dictionary = game.s
+	var show_it: bool = st["phase"] == "lobby" and mode != "menu"
+	rules_scroll.visible = show_it
+	log_label.visible = not show_it
+	if not show_it:
+		return
+	var editable: bool = mode == "local" or (mode == "online" and net.is_host)
+	for key in rule_checks:
+		rule_checks[key].set_pressed_no_signal(bool(st["rules"][key]))
+		rule_checks[key].disabled = not editable
+	cash_spin.set_value_no_signal(float(st["rules"]["start_cash"]))
+	cash_spin.editable = editable
+
+
+# El historial va centrado; se escapa "[" para que un nombre con corchetes no rompa el formato.
+func _log_bbcode(lines: Array) -> String:
+	var out: Array = []
+	for ln in lines:
+		out.append("[center]%s[/center]" % str(ln).replace("[", "[lb]"))
+	return "\n".join(PackedStringArray(out))
+
+
+# Con el orden aleatorio los jugadores cambian de número: se vuelve a asociar cada Steam ID.
+func _rebuild_pid_map() -> void:
+	steam_to_pid.clear()
+	for p in game.s["players"]:
+		if str(p.get("steam_id", "")) != "":
+			steam_to_pid[str(p["steam_id"]).to_int()] = int(p["id"])
+	_update_my_pid()

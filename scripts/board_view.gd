@@ -45,7 +45,23 @@ func _dims() -> Dictionary:
     return {"w": w, "cn": cn, "cw": (w - 2.0 * cn) / 9.0}
 
 
+func board_size() -> float:
+    return minf(size.x, size.y)
+
+
+# Esquina superior izquierda del tablero: lo centra dentro del espacio disponible.
+func origin() -> Vector2:
+    var w: float = board_size()
+    return Vector2((size.x - w) / 2.0, (size.y - w) / 2.0)
+
+
 func cell_rect(i: int) -> Rect2:
+    var r: Rect2 = _local_rect(i)
+    r.position += origin()
+    return r
+
+
+func _local_rect(i: int) -> Rect2:
     var d: Dictionary = _dims()
     var w: float = d["w"]
     var cn: float = d["cn"]
@@ -89,7 +105,7 @@ func _draw() -> void:
         return
     var d: Dictionary = _dims()
     var w: float = d["w"]
-    draw_rect(Rect2(0, 0, w, w), Color("#14121f"))
+    draw_rect(Rect2(origin(), Vector2(w, w)), Color("#14121f"))
     var font: Font = ThemeDB.fallback_font
     for i in 40:
         _draw_cell(i, font)
@@ -157,9 +173,9 @@ func _draw_dice(w: float) -> void:
     elif dice_override.size() == 2:
         dv = dice_override
     var sz: float = w * 70.0 / 720.0
-    var y: float = w * (84.0 + 40.0) / 720.0
-    _draw_die(int(dv[0]), Vector2(w / 2.0 - sz * 1.2, y), sz)
-    _draw_die(int(dv[1]), Vector2(w / 2.0 + sz * 0.2, y), sz)
+    var y: float = origin().y + w * (84.0 + 40.0) / 720.0
+    _draw_die(int(dv[0]), Vector2(origin().x + w / 2.0 - sz * 1.2, y), sz)
+    _draw_die(int(dv[1]), Vector2(origin().x + w / 2.0 + sz * 0.2, y), sz)
 
 
 func _draw_tokens() -> void:
