@@ -61,3 +61,11 @@ SidownPoly v0.4.1(2026/12/14)
 - Arreglado error donde el modo local era injugable al no aparecer botones de reglas de juego
 - Arreglado Sidownpoly -> SidownPoly
 
+SidownPoly v0.5 (2026/12/15)
+- Añadida la opción de elegir los 12 colores de richup.io
+- Los jugadores en el modo local ahora se crean al momento de elegir el numero
+- El historial ahora va de abajo hacia arriba
+- El historial ahora muestra el color de jugador en las acciones de su turno
+- El boton de cancelar oferta ahora se llama negociar, con este se pueden hacer cambios al tradeo propuesto
+- En las reglas de juego ahora se puede elegir un tiempo maximo para la duración de la subasta
+
