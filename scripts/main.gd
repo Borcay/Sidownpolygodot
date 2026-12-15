@@ -7,15 +7,16 @@ const BoardViewScript = preload("res://scripts/board_view.gd")
 const NetScript = preload("res://scripts/steam_net.gd")
 const AudioScript = preload("res://scripts/audio_manager.gd")
 const ChartScript = preload("res://scripts/money_chart.gd")
-const VERSION: String = "v0.41"
+const VERSION: String = "v0.5"
 const RULE_INFO: Array = [
 	{"key": "double_rent_fullset", "title": "x2 de renta en sets completos", "desc": "Si un jugador tiene todo un grupo de color, la renta base se duplica."},
 	{"key": "vacation_cash", "title": "Dinero de vacaciones", "desc": "Quien caiga en Vacation se queda con todo el dinero recaudado de impuestos y pagos al banco."},
 	{"key": "auction", "title": "Subasta", "desc": "Si alguien decide no comprar la propiedad en la que cayó, se vende al mejor postor."},
+	{"key": "auction_time", "title": "Tiempo de la subasta", "desc": "Segundos que dura la subasta (0 = sin límite). Al acabar, gana la oferta más alta.", "kind": "number"},
 	{"key": "no_rent_in_jail", "title": "No cobrar renta si el dueño está en prisión", "desc": "No se cobra renta al caer en propiedades cuyo dueño está en prisión."},
 	{"key": "mortgage", "title": "Hipoteca", "desc": "Hipoteca propiedades para ganar el 50% de su costo, pero no cobrarás renta cuando otros caigan en ellas."},
 	{"key": "even_build", "title": "Construcción pareja", "desc": "Las casas y hoteles deben construirse y venderse de forma pareja dentro de un grupo."},
-	{"key": "start_cash", "title": "Dinero inicial", "desc": "Cuánto dinero recibe cada jugador al empezar. Escríbelo con el teclado."},
+	{"key": "start_cash", "title": "Dinero inicial", "desc": "Cuánto dinero recibe cada jugador al empezar. Escríbelo con el teclado.", "kind": "number"},
 	{"key": "random_order", "title": "Orden de jugadores aleatorio", "desc": "Reordena a los jugadores al azar al comenzar la partida."},
 ]
 const SETTINGS_PATH: String = "user://settings.cfg"
@@ -80,7 +81,13 @@ var chart: Control
 var music_slider: HSlider
 var center_ui: Control
 var rules_scroll: ScrollContainer
-var cash_spin: SpinBox
+var rule_spins: Dictionary = {}
+var rule_rows: Dictionary = {}
+var colors_box: VBoxContainer
+var negotiate_id: int = -1
+var auction_deadline_ms: int = 0
+var auction_seen_id: int = -1
+var auction_time_label: Label
 var rule_checks: Dictionary = {}
 
 
@@ -189,7 +196,7 @@ func _build_ui() -> void:
 	cv.add_child(actions_box)
 	log_label = RichTextLabel.new()
 	log_label.bbcode_enabled = true
-	log_label.scroll_following = true
+	log_label.scroll_following = false
 	log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cv.add_child(log_label)
 	_build_rules_panel(cv)
@@ -241,6 +248,7 @@ func _build_ui() -> void:
 	spin.min_value = 2
 	spin.max_value = 8
 	spin.value = 2
+	spin.value_changed.connect(func(_v: float) -> void: _sync_local_players())
 	setup_box.add_child(spin)
 	setup_box.add_child(_label("Ajusta las reglas en el tablero y pulsa Iniciar partida."))
 
@@ -440,12 +448,10 @@ func _show_local_setup() -> void:
 	mode = "local"
 	menu_box.hide()
 	setup_box.show()
-	_refresh()
+	_sync_local_players()
 
 
 func _on_start_local() -> void:
-	for n in int(spin.value):
-		game.add_player("Jugador %d" % (n + 1))
 	var err: String = game.act(0, {"type": "start"})
 	if err != "":
 		_toast(err)
@@ -511,6 +517,8 @@ func _on_hello(sender: int, pname: String) -> void:
 # Solo el anfitrión: un jugador pide hacer algo.
 func _on_action(sender: int, a: Dictionary) -> void:
 	if not steam_to_pid.has(sender):
+		return
+	if str(a.get("type", "")) == "auction_timeout":
 		return
 	var err: String = game.act(int(steam_to_pid[sender]), a)
 	if err != "":
@@ -747,10 +755,12 @@ func _refresh() -> void:
 		players_box.add_child(prow)
 	if st["rules"]["vacation_cash"] and st["phase"] != "lobby":
 		players_box.add_child(_label("Bote de vacaciones: $%d" % int(st["pot"])))
+	_track_auction()
 	_refresh_actions()
 	_refresh_trades()
 	_refresh_props()
 	log_label.text = _log_bbcode(st["log"])
+	log_label.scroll_to_line(0)
 	_refresh_rules()
 	_refresh_end()
 	_fit_overlay()
@@ -785,7 +795,14 @@ func _refresh_actions() -> void:
 		var au: Dictionary = st["auction"]
 		var bid: int = int(au["bid"])
 		var who: String = "nadie" if int(au["bidder"]) < 0 else str(st["players"][int(au["bidder"])]["name"])
-		actions_box.add_child(_label("Subasta de %s - oferta: $%d (%s)" % [game.squares[int(au["idx"])]["name"], bid, who]))
+		var info_l: Label = _label("Subasta de %s - oferta: $%d (%s)" % [game.squares[int(au["idx"])]["name"], bid, who])
+		if int(au["bidder"]) >= 0:
+			info_l.add_theme_color_override("font_color", Color(st["players"][int(au["bidder"])]["color"]))
+		actions_box.add_child(info_l)
+		auction_time_label = null
+		if auction_deadline_ms > 0:
+			auction_time_label = _label("Tiempo: %d s" % maxi(int(ceil(float(auction_deadline_ms - Time.get_ticks_msec()) / 1000.0)), 0))
+			actions_box.add_child(auction_time_label)
 		var turn_pid: int = int(au["turn"])
 		if mode == "online" and turn_pid != my_pid:
 			actions_box.add_child(_label("Turno de %s..." % st["players"][turn_pid]["name"]))
@@ -879,8 +896,13 @@ func _refresh_trades() -> void:
 		if mode == "local" or to == my_pid:
 			_btn(row, "Aceptar", {"type": "trade_accept", "id": t["id"]}, false, to)
 			_btn(row, "Rechazar", {"type": "trade_reject", "id": t["id"]}, false, to)
-		if mode == "local" or f == my_pid:
-			_btn(row, "Cancelar oferta", {"type": "trade_reject", "id": t["id"]}, false, f)
+			var nb: Button = Button.new()
+			nb.text = "Negociar"
+			nb.pressed.connect(_open_negotiate.bind(t))
+			row.add_child(nb)
+		elif f == my_pid:
+			v.add_child(_label("Esperando respuesta..."))
+			_btn(row, "Retirar oferta", {"type": "trade_reject", "id": t["id"]}, false, f)
 		trades_box.add_child(panel)
 
 
@@ -896,7 +918,7 @@ func _build_trade_dialog() -> void:
 	trade_dialog.add_child(trade_content)
 
 
-func _trade_column(parent: Control, owner_id: int, title: String) -> Dictionary:
+func _trade_column(parent: Control, owner_id: int, title: String, pre_props: Array, pre_cash: int) -> Dictionary:
 	var col: VBoxContainer = VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(col)
@@ -918,6 +940,7 @@ func _trade_column(parent: Control, owner_id: int, title: String) -> Dictionary:
 		var cb: CheckBox = CheckBox.new()
 		cb.text = "%s%s" % [game.squares[i]["name"], " (hip.)" if game.s["props"][i]["mortgaged"] else ""]
 		cb.disabled = blocked
+		cb.button_pressed = pre_props.has(i) and not blocked
 		if blocked:
 			cb.tooltip_text = "Tiene casas en su grupo: véndelas antes"
 		list.add_child(cb)
@@ -928,6 +951,7 @@ func _trade_column(parent: Control, owner_id: int, title: String) -> Dictionary:
 	var cash: SpinBox = SpinBox.new()
 	cash.min_value = 0
 	cash.max_value = int(game.s["players"][owner_id]["cash"])
+	cash.value = mini(pre_cash, int(cash.max_value))
 	col.add_child(cash)
 	return {"boxes": boxes, "cash": cash}
 
@@ -935,15 +959,38 @@ func _trade_column(parent: Control, owner_id: int, title: String) -> Dictionary:
 func _open_trade(to: int) -> void:
 	if busy:
 		return
-	trade_from = _viewer_pid()
-	trade_to = to
+	_open_trade_dialog(_viewer_pid(), to, {}, -1)
+
+
+# Negociar: se abre la oferta recibida con los papeles invertidos para poder cambiarla.
+func _open_negotiate(t: Dictionary) -> void:
+	if busy:
+		return
+	_open_trade_dialog(int(t["to"]), int(t["from"]), t, int(t["id"]))
+
+
+func _open_trade_dialog(from_pid: int, to_pid: int, base: Dictionary, nid: int) -> void:
+	trade_from = from_pid
+	trade_to = to_pid
+	negotiate_id = nid
+	trade_dialog.title = "Negociar trato" if nid >= 0 else "Proponer trato"
+	trade_dialog.ok_button_text = "Enviar contraoferta" if nid >= 0 else "Enviar oferta"
 	_clear(trade_content)
 	var st: Dictionary = game.s
-	trade_content.add_child(_label("Trato entre %s y %s" % [st["players"][trade_from]["name"], st["players"][to]["name"]]))
+	var give_pre: Array = []
+	var give_cash: int = 0
+	var get_pre: Array = []
+	var get_cash: int = 0
+	if not base.is_empty():
+		give_pre = base["get"]["props"]
+		give_cash = int(base["get"]["cash"])
+		get_pre = base["give"]["props"]
+		get_cash = int(base["give"]["cash"])
+	trade_content.add_child(_label("Trato entre %s y %s" % [st["players"][from_pid]["name"], st["players"][to_pid]["name"]]))
 	var cols: HBoxContainer = HBoxContainer.new()
 	trade_content.add_child(cols)
-	trade_give = _trade_column(cols, trade_from, "Tú das")
-	trade_get = _trade_column(cols, to, "Tú recibes")
+	trade_give = _trade_column(cols, from_pid, "Tú das", give_pre, give_cash)
+	trade_get = _trade_column(cols, to_pid, "Tú recibes", get_pre, get_cash)
 	trade_dialog.popup_centered()
 
 
@@ -956,11 +1003,15 @@ func _picked(col: Dictionary) -> Array:
 
 
 func _send_trade() -> void:
-	_do({
+	var a: Dictionary = {
 		"type": "trade_offer", "to": trade_to,
 		"give": {"cash": int(trade_give["cash"].value), "props": _picked(trade_give)},
 		"get": {"cash": int(trade_get["cash"].value), "props": _picked(trade_get)},
-	}, trade_from)
+	}
+	if negotiate_id >= 0:
+		a["type"] = "trade_counter"
+		a["id"] = negotiate_id
+	_do(a, trade_from)
 
 
 # ---------- ficha de casilla ----------
@@ -1055,45 +1106,54 @@ func _build_rules_panel(parent: Control) -> void:
 	var list: VBoxContainer = VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rules_scroll.add_child(list)
+	colors_box = VBoxContainer.new()
+	list.add_child(colors_box)
 	var head: Label = _label("Reglas de la partida")
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	list.add_child(head)
 	for info in RULE_INFO:
 		var key: String = str(info["key"])
-		list.add_child(HSeparator.new())
-		if key == "start_cash":
+		var holder: VBoxContainer = VBoxContainer.new()
+		list.add_child(holder)
+		rule_rows[key] = holder
+		holder.add_child(HSeparator.new())
+		if str(info.get("kind", "")) == "number":
 			var row: HBoxContainer = HBoxContainer.new()
 			var tl: Label = _label(str(info["title"]))
 			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(tl)
-			cash_spin = SpinBox.new()
-			cash_spin.min_value = 0
-			cash_spin.max_value = 1000000
-			cash_spin.step = 1
-			cash_spin.custom_arrow_step = 100
-			cash_spin.prefix = "$"
-			cash_spin.value_changed.connect(_on_cash_rule)
-			row.add_child(cash_spin)
-			list.add_child(row)
+			var sp: SpinBox = SpinBox.new()
+			sp.min_value = 0
+			sp.max_value = 1000000 if key == "start_cash" else 600
+			sp.step = 1
+			sp.custom_arrow_step = 100 if key == "start_cash" else 10
+			if key == "start_cash":
+				sp.prefix = "$"
+			else:
+				sp.suffix = " s"
+			sp.value_changed.connect(_on_num_rule.bind(key))
+			row.add_child(sp)
+			holder.add_child(row)
+			rule_spins[key] = sp
 		else:
 			var cb: CheckButton = CheckButton.new()
 			cb.text = str(info["title"])
 			cb.toggled.connect(_on_rule_toggled.bind(key))
-			list.add_child(cb)
+			holder.add_child(cb)
 			rule_checks[key] = cb
 		var d: Label = _label(str(info["desc"]))
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d.add_theme_font_size_override("font_size", 11)
 		d.modulate = Color(1, 1, 1, 0.6)
-		list.add_child(d)
+		holder.add_child(d)
 
 
 func _on_rule_toggled(on: bool, key: String) -> void:
 	_do({"type": "set_rule", "key": key, "value": on})
 
 
-func _on_cash_rule(value: float) -> void:
-	_do({"type": "set_rule", "key": "start_cash", "value": int(value)})
+func _on_num_rule(value: float, key: String) -> void:
+	_do({"type": "set_rule", "key": key, "value": int(value)})
 
 
 func _refresh_rules() -> void:
@@ -1107,15 +1167,65 @@ func _refresh_rules() -> void:
 	for key in rule_checks:
 		rule_checks[key].set_pressed_no_signal(bool(st["rules"][key]))
 		rule_checks[key].disabled = not editable
-	cash_spin.set_value_no_signal(float(st["rules"]["start_cash"]))
-	cash_spin.editable = editable
+	for key in rule_spins:
+		rule_spins[key].set_value_no_signal(float(st["rules"][key]))
+		rule_spins[key].editable = editable
+	rule_rows["auction_time"].visible = bool(st["rules"]["auction"])
+	_refresh_colors()
 
 
-# El historial va centrado; se escapa "[" para que un nombre con corchetes no rompa el formato.
+# Selector de color: cada jugador (o todos, en local) elige entre los 12 colores; los usados quedan bloqueados.
+func _refresh_colors() -> void:
+	_clear(colors_box)
+	var head: Label = _label("Jugadores y colores")
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	colors_box.add_child(head)
+	for p in game.s["players"]:
+		var pid: int = int(p["id"])
+		var can: bool = mode == "local" or (mode == "online" and pid == my_pid)
+		var nm: Label = _label("%s%s" % [p["name"], " (tú)" if mode == "online" and pid == my_pid else ""])
+		nm.add_theme_color_override("font_color", Color(p["color"]))
+		colors_box.add_child(nm)
+		var fl: HFlowContainer = HFlowContainer.new()
+		colors_box.add_child(fl)
+		for c in GameStateScript.PALETTE:
+			var taken: bool = false
+			for o in game.s["players"]:
+				if int(o["id"]) != pid and o["color"] == c:
+					taken = true
+			fl.add_child(_swatch(str(c), p["color"] == c, taken, can, pid))
+
+
+func _swatch(color_hex: String, selected: bool, taken: bool, can_click: bool, pid: int) -> Button:
+	var b: Button = Button.new()
+	b.custom_minimum_size = Vector2(24, 24)
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(color_hex)
+	sb.set_corner_radius_all(12)
+	if selected:
+		sb.set_border_width_all(3)
+		sb.border_color = Color.WHITE
+	for st_name in ["normal", "hover", "pressed", "disabled", "focus"]:
+		b.add_theme_stylebox_override(st_name, sb)
+	if taken and not selected:
+		b.modulate = Color(1, 1, 1, 0.25)
+	b.disabled = taken or not can_click
+	b.pressed.connect(_do.bind({"type": "set_color", "color": color_hex}, pid))
+	return b
+
+
+# Historial centrado, lo más reciente arriba, cada línea con el color del jugador de ese turno.
 func _log_bbcode(lines: Array) -> String:
 	var out: Array = []
-	for ln in lines:
-		out.append("[center]%s[/center]" % str(ln).replace("[", "[lb]"))
+	var n: int = game.s["players"].size()
+	for k in range(lines.size() - 1, -1, -1):
+		if not (lines[k] is Dictionary):
+			continue
+		var col: String = "#ffffff"
+		var pi: int = int(lines[k]["p"])
+		if pi >= 0 and pi < n:
+			col = str(game.s["players"][pi]["color"])
+		out.append("[center][color=%s]%s[/color][/center]" % [col, str(lines[k]["t"]).replace("[", "[lb]")])
 	return "\n".join(PackedStringArray(out))
 
 
@@ -1126,3 +1236,37 @@ func _rebuild_pid_map() -> void:
 		if str(p.get("steam_id", "")) != "":
 			steam_to_pid[str(p["steam_id"]).to_int()] = int(p["id"])
 	_update_my_pid()
+
+
+# ---------- modo local: los jugadores se crean al elegir la cantidad (para poder elegir su color) ----------
+func _sync_local_players() -> void:
+	var want: int = int(spin.value)
+	while game.s["players"].size() < want:
+		game.add_player("Jugador %d" % (game.s["players"].size() + 1))
+	while game.s["players"].size() > want:
+		if not game.remove_last_player():
+			break
+	_refresh()
+
+
+# ---------- subasta con límite de tiempo ----------
+func _track_auction() -> void:
+	var au: Dictionary = game.s["auction"]
+	if au.is_empty():
+		auction_seen_id = -1
+		auction_deadline_ms = 0
+		return
+	if int(au["aid"]) != auction_seen_id:
+		auction_seen_id = int(au["aid"])
+		var secs: int = int(au.get("seconds", 0))
+		auction_deadline_ms = Time.get_ticks_msec() + secs * 1000 if secs > 0 else 0
+
+
+func _process(_delta: float) -> void:
+	if game == null or auction_deadline_ms <= 0 or game.s["auction"].is_empty():
+		return
+	var left: int = int(ceil(float(auction_deadline_ms - Time.get_ticks_msec()) / 1000.0))
+	if is_instance_valid(auction_time_label):
+		auction_time_label.text = "Tiempo: %d s" % maxi(left, 0)
+	if left <= 0 and not busy and (mode == "local" or (mode == "online" and net.is_host)):
+		_do({"type": "auction_timeout"})

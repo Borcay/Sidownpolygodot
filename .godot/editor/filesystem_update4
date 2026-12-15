@@ -1,4 +1,3 @@
-res://scenes/main.tscn
 res://scripts/board_view.gd
 res://scripts/game_state.gd
 res://scripts/main.gd

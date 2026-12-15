@@ -3,7 +3,7 @@ extends RefCounted
 ## Todo el estado vive en `s` (un Dictionary) para poder enviarlo por red más adelante.
 ## Los jugadores se identifican por su índice (0, 1, 2...). act() devuelve "" si salió bien o el texto del error.
 
-const COLORS: Array = ["#e74c3c", "#3498db", "#2ecc71", "#f1c40f", "#9b59b6", "#e67e22", "#1abc9c", "#ff6fb5"]
+const PALETTE: Array = ["#c0da5a", "#ffc73f", "#ff843f", "#c34848", "#5a99da", "#7fe7f5", "#009688", "#74e064", "#9a6e5e", "#c63fa2", "#fc7ba1", "#7f5ada"]
 const CARDS: Dictionary = {
 	"treasure": [
 		{"t": "Herencia: recibes $100", "k": "money", "v": 100},
@@ -49,14 +49,17 @@ func _init(board_data: Dictionary) -> void:
 		"phase": "lobby", "players": [], "turn": 0, "dice": [1, 1], "roll_seq": 0, "can_roll": false,
 		"doubles": 0, "props": props, "pending_buy": {}, "debt": {}, "winner": -1, "log": [],
 		"moves": [], "events": [], "ev_seq": 0, "roll_anim": 1, "trades": [], "trade_seq": 0,
-		"last_card": {}, "card_seq": 0, "infinite": {}, "forced_dice": [], "round": 0, "history": [], "pot": 0, "auction": {},
-		"rules": {"double_rent_fullset": true, "vacation_cash": false, "auction": false, "no_rent_in_jail": false, "mortgage": false, "even_build": true, "start_cash": 1500, "random_order": false},
+		"last_card": {}, "card_seq": 0, "infinite": {}, "forced_dice": [], "round": 0, "history": [], "pot": 0, "auction": {}, "auction_seq": 0,
+		"rules": {"double_rent_fullset": true, "vacation_cash": false, "auction": false, "auction_time": 60, "no_rent_in_jail": false, "mortgage": false, "even_build": true, "start_cash": 1500, "random_order": false},
 	}
 
 
 # ---------- utilidades ----------
-func _log(m: String) -> void:
-	s["log"].append(m)
+func _log(m: String, pid: int = -2) -> void:
+	var who: int = pid
+	if who == -2:
+		who = int(s["turn"]) if s["players"].size() > 0 else -1
+	s["log"].append({"t": m, "p": who})
 	if s["log"].size() > 60:
 		s["log"].pop_front()
 
@@ -121,7 +124,7 @@ func add_player(player_name: String, steam_id: String = "") -> int:
 		return -1
 	var n: int = s["players"].size()
 	s["players"].append({
-		"id": n, "name": player_name.left(14), "color": COLORS[n], "cash": int(cfg["startCash"]),
+		"id": n, "name": player_name.left(14), "color": _free_color(), "cash": int(cfg["startCash"]),
 		"pos": 0, "in_jail": false, "jail_turns": 0, "bankrupt": false, "steam_id": steam_id,
 	})
 	return n
@@ -289,12 +292,15 @@ func _top_up() -> void:
 
 func _act(pid: int, a: Dictionary) -> String:
 	var t: String = str(a.get("type", ""))
-	if t != "start" and t != "restart" and t != "set_rule" and s["phase"] != "play":
+	if t != "start" and t != "restart" and t != "set_rule" and t != "set_color" and s["phase"] != "play":
 		return "La partida no está en curso"
 	match t:
 		"start": return _start(pid)
 		"restart": return _restart(pid)
 		"set_rule": return _set_rule(pid, a)
+		"set_color": return _set_color(pid, a)
+		"trade_counter": return _trade_counter(pid, a)
+		"auction_timeout": return _auction_timeout()
 		"auction_bid": return _auction_bid(pid, a)
 		"auction_pass": return _auction_pass(pid)
 		"roll": return _roll(pid)
@@ -771,6 +777,8 @@ func _set_rule(pid: int, a: Dictionary) -> String:
 		s["rules"][key] = v
 		for p in s["players"]:
 			p["cash"] = v
+	elif key == "auction_time":
+		s["rules"][key] = clampi(int(a.get("value", 60)), 0, 600)
 	else:
 		s["rules"][key] = bool(a.get("value", false))
 	return ""
@@ -795,7 +803,8 @@ func _start_auction(idx: int, starter: int) -> void:
 		if active.has(cand):
 			first = cand
 			break
-	s["auction"] = {"idx": idx, "bid": 0, "bidder": -1, "active": active, "turn": first}
+	s["auction_seq"] += 1
+	s["auction"] = {"idx": idx, "bid": 0, "bidder": -1, "active": active, "turn": first, "aid": s["auction_seq"], "seconds": int(s["rules"]["auction_time"])}
 	_log("Subasta de %s: se vende al mejor postor" % squares[idx]["name"])
 
 
@@ -810,7 +819,7 @@ func _auction_bid(pid: int, a: Dictionary) -> String:
 		return "No tienes tanto dinero"
 	au["bid"] = amount
 	au["bidder"] = pid
-	_log("%s ofrece $%d por %s" % [s["players"][pid]["name"], amount, squares[int(au["idx"])]["name"]])
+	_log("%s ofrece $%d por %s" % [s["players"][pid]["name"], amount, squares[int(au["idx"])]["name"]], pid)
 	_auction_advance(true)
 	return ""
 
@@ -820,7 +829,7 @@ func _auction_pass(pid: int) -> String:
 	if au.is_empty() or int(au["turn"]) != pid:
 		return "No es tu turno en la subasta"
 	au["active"].erase(pid)
-	_log("%s pasa" % s["players"][pid]["name"])
+	_log("%s pasa" % s["players"][pid]["name"], pid)
 	_auction_advance(true)
 	return ""
 
@@ -869,8 +878,73 @@ func _auction_finish() -> void:
 	if p["cash"] >= bid:
 		p["cash"] -= bid
 		s["props"][idx]["owner"] = bidder
-		_log("%s gana la subasta de %s por $%d" % [p["name"], squares[idx]["name"], bid])
+		_log("%s gana la subasta de %s por $%d" % [p["name"], squares[idx]["name"], bid], bidder)
 		_ev("buy", bidder)
 	else:
 		_log("%s no pudo pagar: %s queda sin dueño" % [p["name"], squares[idx]["name"]])
 	s["auction"] = {}
+
+
+# ---------- colores de jugador (12 de la paleta, sin repetir) ----------
+func _free_color() -> String:
+	for c in PALETTE:
+		var used: bool = false
+		for p in s["players"]:
+			if p["color"] == c:
+				used = true
+		if not used:
+			return str(c)
+	return str(PALETTE[0])
+
+
+func remove_last_player() -> bool:
+	if s["phase"] != "lobby" or s["players"].is_empty():
+		return false
+	s["players"].pop_back()
+	return true
+
+
+func _set_color(pid: int, a: Dictionary) -> String:
+	if s["phase"] != "lobby":
+		return "Los colores se eligen antes de empezar"
+	var c: String = str(a.get("color", "")).to_lower()
+	if not PALETTE.has(c):
+		return "Color inválido"
+	for p in s["players"]:
+		if int(p["id"]) != pid and p["color"] == c:
+			return "Ese color ya está en uso"
+	s["players"][pid]["color"] = c
+	return ""
+
+
+# ---------- negociar un trato: el receptor responde con una contraoferta ----------
+func _trade_counter(pid: int, a: Dictionary) -> String:
+	var k: int = _find_trade(int(a.get("id", -1)))
+	if k < 0 or s["trades"][k]["to"] != pid:
+		return "Oferta inválida"
+	var old: Dictionary = s["trades"][k]
+	s["trade_seq"] += 1
+	var t: Dictionary = {"id": s["trade_seq"], "from": pid, "to": old["from"], "give": _clean_side(a.get("give")), "get": _clean_side(a.get("get"))}
+	var e: String = trade_error(t)
+	if e != "":
+		return e
+	s["trades"].remove_at(k)
+	s["trades"].append(t)
+	_log("%s negocia: propone un nuevo trato a %s" % [s["players"][pid]["name"], s["players"][int(old["from"])]["name"]], pid)
+	_ev("trade", pid)
+	return ""
+
+
+# ---------- fin del tiempo de la subasta (lo dispara el anfitrión) ----------
+func _auction_timeout() -> String:
+	var au: Dictionary = s["auction"]
+	if au.is_empty():
+		return "No hay subasta"
+	var bidder: int = int(au["bidder"])
+	_log("¡Se acabó el tiempo de la subasta!", bidder)
+	if bidder >= 0:
+		_auction_finish()
+	else:
+		_log("Nadie ofertó: %s queda sin dueño" % squares[int(au["idx"])]["name"])
+		s["auction"] = {}
+	return ""
