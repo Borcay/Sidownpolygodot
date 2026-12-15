@@ -7,7 +7,7 @@ const BoardViewScript = preload("res://scripts/board_view.gd")
 const NetScript = preload("res://scripts/steam_net.gd")
 const AudioScript = preload("res://scripts/audio_manager.gd")
 const ChartScript = preload("res://scripts/money_chart.gd")
-const VERSION: String = "v0.4"
+const VERSION: String = "v0.41"
 const RULE_INFO: Array = [
 	{"key": "double_rent_fullset", "title": "x2 de renta en sets completos", "desc": "Si un jugador tiene todo un grupo de color, la renta base se duplica."},
 	{"key": "vacation_cash", "title": "Dinero de vacaciones", "desc": "Quien caiga en Vacation se queda con todo el dinero recaudado de impuestos y pagos al banco."},
@@ -88,6 +88,7 @@ func _ready() -> void:
 	var txt: String = FileAccess.get_file_as_string("res://data/board.json")
 	board_data = JSON.parse_string(txt)
 	game = GameStateScript.new(board_data)
+	DisplayServer.window_set_title("SidownPoly")
 	audio = AudioScript.new()
 	add_child(audio)
 	_load_settings()
@@ -200,7 +201,7 @@ func _build_ui() -> void:
 
 	var head: HBoxContainer = HBoxContainer.new()
 	side.add_child(head)
-	var title: Label = _label("Sidownpoly")
+	var title: Label = _label("SidownPoly")
 	title.add_theme_font_size_override("font_size", 28)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
@@ -439,6 +440,7 @@ func _show_local_setup() -> void:
 	mode = "local"
 	menu_box.hide()
 	setup_box.show()
+	_refresh()
 
 
 func _on_start_local() -> void:
@@ -990,7 +992,7 @@ func _build_title() -> void:
 	var v: VBoxContainer = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	center.add_child(v)
-	var t: Label = _label("Sidownpoly")
+	var t: Label = _label("SidownPoly")
 	t.add_theme_font_size_override("font_size", 72)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)

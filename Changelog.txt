@@ -56,4 +56,8 @@ SidownPoly v0.4(2026/12/14)
    - Orden de jugadores aleatorio
 - Arreglado Sidownopoly - > Sidownpoly
 
+SidownPoly v0.4.1(2026/12/14)
+- Las hipotecas ahora vienen desactivada por default
+- Arreglado error donde el modo local era injugable al no aparecer botones de reglas de juego
+- Arreglado Sidownpoly -> SidownPoly
 
