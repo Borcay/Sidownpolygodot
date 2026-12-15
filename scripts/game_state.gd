@@ -50,7 +50,7 @@ func _init(board_data: Dictionary) -> void:
 		"doubles": 0, "props": props, "pending_buy": {}, "debt": {}, "winner": -1, "log": [],
 		"moves": [], "events": [], "ev_seq": 0, "roll_anim": 1, "trades": [], "trade_seq": 0,
 		"last_card": {}, "card_seq": 0, "infinite": {}, "forced_dice": [], "round": 0, "history": [], "pot": 0, "auction": {}, "auction_seq": 0,
-		"rules": {"double_rent_fullset": true, "vacation_cash": false, "auction": false, "auction_time": 60, "no_rent_in_jail": false, "mortgage": false, "even_build": true, "start_cash": 1500, "random_order": false},
+		"rules": {"double_rent_fullset": false, "vacation_cash": true, "auction": false, "auction_time": 60, "no_rent_in_jail": true, "mortgage": false, "even_build": true, "start_cash": 1500, "random_order": true},
 	}
 
 
@@ -125,7 +125,7 @@ func add_player(player_name: String, steam_id: String = "") -> int:
 	var n: int = s["players"].size()
 	s["players"].append({
 		"id": n, "name": player_name.left(14), "color": _free_color(), "cash": int(cfg["startCash"]),
-		"pos": 0, "in_jail": false, "jail_turns": 0, "bankrupt": false, "steam_id": steam_id,
+		"pos": 0, "in_jail": false, "jail_turns": 0, "bankrupt": false, "steam_id": steam_id, "host": s["players"].is_empty(),
 	})
 	return n
 
@@ -322,7 +322,7 @@ func _act(pid: int, a: Dictionary) -> String:
 
 
 func _start(pid: int) -> String:
-	if s["phase"] != "lobby" or pid != 0:
+	if s["phase"] != "lobby" or not _is_host(pid):
 		return "Solo el anfitrión puede iniciar"
 	if s["players"].size() < 2:
 		return "Mínimo 2 jugadores"
@@ -723,7 +723,7 @@ func _debug(t: String, pid: int, a: Dictionary) -> String:
 func _snapshot(r: int = -1) -> void:
 	var c: Array = []
 	for p in s["players"]:
-		c.append(int(p["cash"]))
+		c.append(_net_worth(int(p["id"])))
 	s["history"].append({"r": int(s["round"]) if r < 0 else r, "c": c})
 
 
@@ -756,10 +756,8 @@ func _restart(_pid: int) -> String:
 	s["round"] = 0
 	s["history"] = []
 	s["turn"] = 0
-	s["can_roll"] = true
-	s["phase"] = "play"
-	_snapshot()
-	_log("Nueva partida. Turno de %s" % cur()["name"])
+	s["can_roll"] = false
+	s["phase"] = "lobby"
 	return ""
 
 
@@ -767,7 +765,7 @@ func _restart(_pid: int) -> String:
 func _set_rule(pid: int, a: Dictionary) -> String:
 	if s["phase"] != "lobby":
 		return "Las reglas solo se cambian antes de empezar"
-	if pid != 0:
+	if not _is_host(pid):
 		return "Solo el anfitrión puede cambiar las reglas"
 	var key: String = str(a.get("key", ""))
 	if not s["rules"].has(key):
@@ -948,3 +946,32 @@ func _auction_timeout() -> String:
 		_log("Nadie ofertó: %s queda sin dueño" % squares[int(au["idx"])]["name"])
 		s["auction"] = {}
 	return ""
+
+
+# ---------- anfitrión y patrimonio ----------
+# El anfitrión es el primer jugador que entró (la marca "host" viaja con él aunque se reordene).
+func _is_host(pid: int) -> bool:
+	return pid >= 0 and pid < s["players"].size() and bool(s["players"][pid].get("host", false))
+
+
+func host_id() -> int:
+	for p in s["players"]:
+		if bool(p.get("host", false)):
+			return int(p["id"])
+	return -1
+
+
+# Patrimonio = dinero + propiedades (hipotecadas valen la mitad) + casas/hoteles al costo de construcción.
+func _net_worth(pid: int) -> int:
+	var total: int = int(s["players"][pid]["cash"])
+	for i in s["props"]:
+		var pr: Dictionary = s["props"][i]
+		if pr["owner"] != pid:
+			continue
+		var sq: Dictionary = squares[int(i)]
+		if pr["mortgaged"]:
+			total += int(float(sq["price"]) / 2.0)
+		else:
+			total += int(sq["price"])
+		total += int(pr["houses"]) * int(sq.get("houseCost", 0))
+	return total

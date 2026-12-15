@@ -69,3 +69,28 @@ SidownPoly v0.5 (2026/12/15)
 - El boton de cancelar oferta ahora se llama negociar, con este se pueden hacer cambios al tradeo propuesto
 - En las reglas de juego ahora se puede elegir un tiempo maximo para la duración de la subasta
 
+SidownPoly v0.6(2026/12/15)
+- Añadidos avatares con ojitos mas bonitos
+- El historial ya no spoilea el resultado del turno antes de que se realizen las acciones
+- El boton de reiniciar partida ahora vuelve a la pantalla de preparación para cambiar reglas y jugadores
+- x2 de renta en sets completos ahora está desactivada por default
+- Dinero de vacaciones ahora está activada por default
+- No cobrar renta si el dueño está en prisión ahora está activada por default
+- Orden de jugadores aleatorio ahora está activada por default
+- La casilla de vacaciones ahora muestra el dinero almacenado en caso de que Dinero de vacaciones esté activada
+- Actualizados los precios de todas las casillas para que la renta concuerde con los de richup.io
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

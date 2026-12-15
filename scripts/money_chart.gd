@@ -59,6 +59,7 @@ func _draw() -> void:
 		var x: float = plot.position.x + plot.size.x * float(r - r0) / span
 		draw_string(font, Vector2(x - 12.0, plot.end.y + 15.0), str(r), HORIZONTAL_ALIGNMENT_CENTER, 24.0, fs, gray)
 	draw_string(font, Vector2(plot.end.x - 60.0, size.y - 3.0), "Turnos", HORIZONTAL_ALIGNMENT_RIGHT, 60.0, fs, gray)
+	draw_string(font, Vector2(left, size.y - 3.0), "Patrimonio (dinero + propiedades + casas)", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, gray)
 	for pi in players.size():
 		var pts: PackedVector2Array = PackedVector2Array()
 		for e in history:

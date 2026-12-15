@@ -7,7 +7,7 @@ const BoardViewScript = preload("res://scripts/board_view.gd")
 const NetScript = preload("res://scripts/steam_net.gd")
 const AudioScript = preload("res://scripts/audio_manager.gd")
 const ChartScript = preload("res://scripts/money_chart.gd")
-const VERSION: String = "v0.5"
+const VERSION: String = "v0.6"
 const RULE_INFO: Array = [
 	{"key": "double_rent_fullset", "title": "x2 de renta en sets completos", "desc": "Si un jugador tiene todo un grupo de color, la renta base se duplica."},
 	{"key": "vacation_cash", "title": "Dinero de vacaciones", "desc": "Quien caiga en Vacation se queda con todo el dinero recaudado de impuestos y pagos al banco."},
@@ -452,7 +452,7 @@ func _show_local_setup() -> void:
 
 
 func _on_start_local() -> void:
-	var err: String = game.act(0, {"type": "start"})
+	var err: String = game.act(game.host_id(), {"type": "start"})
 	if err != "":
 		_toast(err)
 		return
@@ -622,7 +622,7 @@ func _do(a: Dictionary, as_pid: int = -1) -> void:
 	if mode == "online" and not net.is_host:
 		net.send_action(a)
 		return
-	var pid: int = 0
+	var pid: int = game.host_id()
 	if game.s["phase"] == "play":
 		pid = _actor()
 	if mode == "online":
@@ -729,39 +729,18 @@ func _refresh() -> void:
 	if st["phase"] == "play":
 		me_v = _viewer_pid()
 	var can_trade: bool = (not busy) and me_v >= 0 and me_v < st["players"].size() and not st["players"][me_v]["bankrupt"]
-	_clear(players_box)
-	for p in st["players"]:
-		var prow: HBoxContainer = HBoxContainer.new()
-		var lb: Label = Label.new()
-		var mark: String = "> " if (st["phase"] == "play" and game.cur()["id"] == p["id"]) else "  "
-		var extra: String = ""
-		if p["in_jail"]:
-			extra = " [prisión]"
-		if p["bankrupt"]:
-			extra = " [quiebra]"
-		if st["infinite"].has(int(p["id"])):
-			extra += " [inf]"
-		if mode == "online" and int(p["id"]) == my_pid:
-			extra += " (tú)"
-		lb.text = "%s%s%s   $%d" % [mark, p["name"], extra, int(p["cash"])]
-		lb.add_theme_color_override("font_color", Color(p["color"]))
-		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		prow.add_child(lb)
-		if can_trade and int(p["id"]) != me_v and not p["bankrupt"]:
-			var tb: Button = Button.new()
-			tb.text = "Tradear"
-			tb.pressed.connect(_open_trade.bind(int(p["id"])))
-			prow.add_child(tb)
-		players_box.add_child(prow)
-	if st["rules"]["vacation_cash"] and st["phase"] != "lobby":
-		players_box.add_child(_label("Bote de vacaciones: $%d" % int(st["pot"])))
+	if not busy:
+		_refresh_players(st, me_v, can_trade)
 	_track_auction()
 	_refresh_actions()
 	_refresh_trades()
 	_refresh_props()
-	log_label.text = _log_bbcode(st["log"])
-	log_label.scroll_to_line(0)
+	if not busy:
+		log_label.text = _log_bbcode(st["log"])
+		log_label.scroll_to_line(0)
+		board_view.pot_shown = int(st["pot"])
 	_refresh_rules()
+	setup_box.visible = mode == "local" and st["phase"] == "lobby"
 	_refresh_end()
 	_fit_overlay()
 	audio.play_music("menu" if st["phase"] == "lobby" else "game")
@@ -1270,3 +1249,33 @@ func _process(_delta: float) -> void:
 		auction_time_label.text = "Tiempo: %d s" % maxi(left, 0)
 	if left <= 0 and not busy and (mode == "local" or (mode == "online" and net.is_host)):
 		_do({"type": "auction_timeout"})
+
+
+# Lista de jugadores y bote de vacaciones (se salta mientras los dados giran para no adelantar resultados).
+func _refresh_players(st: Dictionary, me_v: int, can_trade: bool) -> void:
+	_clear(players_box)
+	for p in st["players"]:
+		var prow: HBoxContainer = HBoxContainer.new()
+		var lb: Label = Label.new()
+		var mark: String = "> " if (st["phase"] == "play" and game.cur()["id"] == p["id"]) else "  "
+		var extra: String = ""
+		if p["in_jail"]:
+			extra = " [prisión]"
+		if p["bankrupt"]:
+			extra = " [quiebra]"
+		if st["infinite"].has(int(p["id"])):
+			extra += " [inf]"
+		if mode == "online" and int(p["id"]) == my_pid:
+			extra += " (tú)"
+		lb.text = "%s%s%s   $%d" % [mark, p["name"], extra, int(p["cash"])]
+		lb.add_theme_color_override("font_color", Color(p["color"]))
+		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		prow.add_child(lb)
+		if can_trade and int(p["id"]) != me_v and not p["bankrupt"]:
+			var tb: Button = Button.new()
+			tb.text = "Tradear"
+			tb.pressed.connect(_open_trade.bind(int(p["id"])))
+			prow.add_child(tb)
+		players_box.add_child(prow)
+	if st["rules"]["vacation_cash"] and st["phase"] != "lobby":
+		players_box.add_child(_label("Bote de vacaciones: $%d" % int(st["pot"])))

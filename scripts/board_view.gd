@@ -12,6 +12,19 @@ var rolling: bool = false
 var dice_override: Array = []
 var _flick: Array = [1, 1]
 var _flick_t: float = 0.0
+var pot_shown: int = 0           # bote de vacaciones que se dibuja (se actualiza al terminar las animaciones)
+var _last_pot: int = 0
+var _pot_flash: float = 0.0
+var face: Dictionary = {}        # id del jugador -> ángulo hacia donde mira mientras se desliza
+var tex_body: Texture2D = null
+var tex_eyes: Texture2D = null
+
+
+func _ready() -> void:
+	if ResourceLoader.exists("res://assets/img/token_body.png"):
+		tex_body = load("res://assets/img/token_body.png") as Texture2D
+	if ResourceLoader.exists("res://assets/img/token_eyes.png"):
+		tex_eyes = load("res://assets/img/token_eyes.png") as Texture2D
 
 
 func setup(g, b: Dictionary) -> void:
@@ -30,6 +43,12 @@ func sync_positions() -> void:
 
 
 func _process(delta: float) -> void:
+	if pot_shown != _last_pot:
+		_last_pot = pot_shown
+		_pot_flash = 1.0
+	if _pot_flash > 0.0:
+		_pot_flash = maxf(0.0, _pot_flash - delta * 1.6)
+		queue_redraw()
 	if rolling:
 		_flick_t += delta
 		if _flick_t > 0.07:
@@ -144,6 +163,10 @@ func _draw_cell(i: int, font: Font) -> void:
 		price = "%d%%" % int(sq["percent"])
 	elif sq.has("amount"):
 		price = "$%d" % int(sq["amount"])
+	if t == "vacation" and game.s["rules"]["vacation_cash"] and game.s["phase"] != "lobby":
+		var fsz: int = 15 + int(7.0 * _pot_flash)
+		var col: Color = Color.WHITE.lerp(Color("#ffd54a"), 0.6 + 0.4 * _pot_flash)
+		draw_string(font, Vector2(r.position.x, r.get_center().y + 16.0), "$%d" % pot_shown, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fsz, col)
 	if price != "":
 		draw_string(font, Vector2(r.position.x, r.end.y - 5.0), price, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#aaaaaa"))
 	if not pr.is_empty() and pr["owner"] >= 0:
@@ -179,26 +202,39 @@ func _draw_dice(w: float) -> void:
 
 
 func _draw_tokens() -> void:
+	var sc: float = board_size() / 720.0
+	var tsize: float = 40.0 * sc
+	var half: float = tsize / 2.0
 	for p in game.s["players"]:
 		if p["bankrupt"]:
 			continue
 		var pid: int = p["id"]
 		var pos: Vector2
+		var angle: float = 0.0
+		var cell: int = int(shown.get(pid, p["pos"]))
 		if tok.has(pid):
 			pos = tok[pid]
+			angle = float(face.get(pid, 0.0))
 		else:
-			var cell: int = int(shown.get(pid, p["pos"]))
 			var k: int = 0
 			for o in game.s["players"]:
 				if o["id"] == pid:
 					break
 				if not o["bankrupt"] and not tok.has(o["id"]) and int(shown.get(o["id"], o["pos"])) == cell:
 					k += 1
-			pos = _center(cell) + Vector2((k % 3 - 1) * 14.0, (k / 3 - 0.3) * 16.0 + 6.0)
+			pos = _center(cell) + Vector2((k % 3 - 1) * 20.0 * sc, (k / 3 - 0.3) * 20.0 * sc + 6.0 * sc)
+			angle = (_center(cell + 1) - _center(cell)).angle()   # mira hacia la casilla siguiente
 		if game.s["phase"] == "play" and game.cur()["id"] == pid:
-			draw_arc(pos, 13.0, 0.0, TAU, 24, Color.WHITE, 2.0)
-		draw_circle(pos, 9.0, Color(p["color"]))
-		draw_arc(pos, 9.0, 0.0, TAU, 24, Color.BLACK, 1.0)
+			draw_arc(pos, half * 1.1, 0.0, TAU, 28, Color.WHITE, 2.0)
+		if tex_body != null:
+			draw_texture_rect(tex_body, Rect2(pos - Vector2(half, half), Vector2(tsize, tsize)), false, Color(p["color"]))
+			if tex_eyes != null:
+				draw_set_transform(pos, angle, Vector2.ONE)
+				draw_texture_rect(tex_eyes, Rect2(Vector2(-half, -half), Vector2(tsize, tsize)), false)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			draw_circle(pos, half * 0.8, Color(p["color"]))
+			draw_arc(pos, half * 0.8, 0.0, TAU, 24, Color.BLACK, 1.0)
 
 
 # ---------- animación de movimiento: cada deslizamiento dura 0.25 s ----------
@@ -214,6 +250,9 @@ func _pos_at(m: Dictionary, u: float) -> Vector2:
 
 func _set_token(u: float, m: Dictionary) -> void:
 	tok[int(m["pid"])] = _pos_at(m, u)
+	var ahead: Vector2 = _pos_at(m, minf(u + 0.06, 1.0)) - tok[int(m["pid"])]
+	if ahead.length() > 0.3:
+		face[int(m["pid"])] = ahead.angle()
 	queue_redraw()
 
 
