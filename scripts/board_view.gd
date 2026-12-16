@@ -18,6 +18,9 @@ var _pot_flash: float = 0.0
 var face: Dictionary = {}        # id del jugador -> ángulo hacia donde mira mientras se desliza
 var tex_body: Texture2D = null
 var tex_eyes: Texture2D = null
+var flags: Dictionary = {}        # grupo -> bandera (Texture2D o null)
+var flags_blur: Dictionary = {}   # grupo -> versión difuminada para el fondo de la casilla
+var icons: Dictionary = {}        # clave -> ícono (Texture2D o null)
 
 
 func _ready() -> void:
@@ -132,37 +135,163 @@ func _draw() -> void:
 	_draw_tokens()
 
 
-func _draw_cell(i: int, font: Font) -> void:
-	var sq: Dictionary = game.squares[i]
-	var r: Rect2 = cell_rect(i)
-	draw_rect(r.grow(-1.0), Color("#211d36"))
-	var t: String = sq["type"]
-	var ty: float = r.position.y + 15.0
-	var pr: Dictionary = {}
-	if game.s["props"].has(i):
-		pr = game.s["props"][i]
-	if t == "property":
-		var sr: Rect2 = _strip_rect(i)
-		draw_rect(sr, Color(board["groups"][sq["group"]]))
-		if i > 20 and i < 30:
-			ty += sr.size.y
-		var h: int = int(pr["houses"])
-		if h > 0:
-			var hc: Color = Color("#cc0000") if h == 5 else Color("#33cc33")
-			var n: int = 1 if h == 5 else h
-			var bw: float = 16.0 if h == 5 else 7.0
-			var total: float = n * bw + (n - 1) * 2.0
-			if sr.size.y > sr.size.x:
-				var y0: float = sr.get_center().y - total / 2.0
-				for k in n:
-					draw_rect(Rect2(sr.get_center().x - 3.0, y0 + k * (bw + 2.0), 6.0, bw), hc)
+# ---------- banderas e íconos (PNG opcionales en assets/img/flags y assets/img/icons) ----------
+func _flag(group: String) -> Texture2D:
+	if not flags.has(group):
+		var path: String = "res://assets/img/flags/%s.png" % group
+		var tex: Texture2D = null
+		if ResourceLoader.exists(path):
+			tex = load(path) as Texture2D
+		flags[group] = tex
+		flags_blur[group] = _make_blur(tex) if tex != null else null
+	return flags[group]
+
+
+# Fondo difuminado: la bandera se reduce a 8x8 píxeles y se estira (el filtro lineal la suaviza).
+func _make_blur(tex: Texture2D) -> Texture2D:
+	var im: Image = tex.get_image()
+	if im == null:
+		return null
+	im.convert(Image.FORMAT_RGBA8)
+	im.resize(8, 8, Image.INTERPOLATE_LANCZOS)
+	var sum: Color = Color(0, 0, 0, 0)
+	var n: float = 0.0
+	for y in 8:
+		for x in 8:
+			var c: Color = im.get_pixel(x, y)
+			if c.a > 0.5:
+				sum += Color(c.r, c.g, c.b, 1.0)
+				n += 1.0
+	var avg: Color = Color(0.2, 0.2, 0.3, 1.0)
+	if n > 0.0:
+		avg = Color(sum.r / n, sum.g / n, sum.b / n, 1.0)
+	for y in 8:
+		for x in 8:
+			var c2: Color = im.get_pixel(x, y)
+			if c2.a > 0.5:
+				im.set_pixel(x, y, Color(c2.r, c2.g, c2.b, 1.0))
 			else:
-				var x0: float = sr.get_center().x - total / 2.0
-				for k in n:
-					draw_rect(Rect2(x0 + k * (bw + 2.0), sr.get_center().y - 3.0, bw, 6.0), hc)
+				im.set_pixel(x, y, avg)
+	return ImageTexture.create_from_image(im)
+
+
+# Clave del ícono de cada casilla (también se puede forzar con un campo "icon" en board.json).
+func _icon_key(sq: Dictionary) -> String:
+	if sq.has("icon"):
+		return str(sq["icon"])
+	var t: String = str(sq["type"])
+	var nm: String = str(sq["name"]).to_lower()
+	if t == "property":
+		return ""
+	if t == "utility":
+		return "power" if nm.contains("power") else "water"
+	if t == "tax":
+		return "tax_earnings" if nm.contains("earn") else "tax_premium"
+	return t
+
+
+func _icon(key: String) -> Texture2D:
+	if key == "":
+		return null
+	if not icons.has(key):
+		var path: String = "res://assets/img/icons/%s.png" % key
+		var tex: Texture2D = null
+		if ResourceLoader.exists(path):
+			tex = load(path) as Texture2D
+		icons[key] = tex
+	return icons[key]
+
+
+# Punto del borde interior de la casilla (el que da al centro del tablero), donde va la bandera.
+func _edge_center(i: int, r: Rect2) -> Vector2:
+	if i < 10:
+		return Vector2(r.get_center().x, r.end.y)
+	if i < 20:
+		return Vector2(r.position.x, r.get_center().y)
+	if i < 30:
+		return Vector2(r.get_center().x, r.position.y)
+	return Vector2(r.end.x, r.get_center().y)
+
+
+func _draw_circle_tex(tex: Texture2D, c: Vector2, rad: float) -> void:
+	var pts: PackedVector2Array = PackedVector2Array()
+	var uvs: PackedVector2Array = PackedVector2Array()
+	for k in 32:
+		var a: float = TAU * float(k) / 32.0
+		pts.append(c + Vector2(cos(a), sin(a)) * rad)
+		uvs.append(Vector2(0.5 + cos(a) * 0.5, 0.5 + sin(a) * 0.5))
+	draw_colored_polygon(pts, Color.WHITE, uvs, tex)
+
+
+func _draw_flag_circle(i: int, r: Rect2, flag: Texture2D, group: String, sc: float) -> void:
+	var rad: float = 13.0 * sc
+	var c: Vector2 = _edge_center(i, r)
+	if flag != null:
+		_draw_circle_tex(flag, c, rad)
+	else:
+		draw_circle(c, rad, Color(board["groups"][group]))
+	draw_arc(c, rad, 0.0, TAU, 32, Color(0, 0, 0, 0.6), 1.5)
+
+
+# Casas (cuadritos verdes) y hotel (rectángulo rojo): una fila pegada a la bandera, hacia dentro de la casilla.
+func _draw_houses(i: int, r: Rect2, h: int, sc: float) -> void:
+	if h <= 0:
+		return
+	var inward: Vector2 = Vector2.RIGHT
+	var axis: Vector2 = Vector2.DOWN
+	if i < 10:
+		inward = Vector2.UP
+		axis = Vector2.RIGHT
+	elif i < 20:
+		inward = Vector2.RIGHT
+		axis = Vector2.DOWN
+	elif i < 30:
+		inward = Vector2.DOWN
+		axis = Vector2.RIGHT
+	else:
+		inward = Vector2.LEFT
+		axis = Vector2.DOWN
+	var base: Vector2 = _edge_center(i, r) + inward * 22.0 * sc
+	var n: int = 1 if h == 5 else h
+	var col: Color = Color("#cc0000") if h == 5 else Color("#33cc33")
+	var sz: Vector2 = Vector2(7.0, 7.0) * sc
+	if h == 5:
+		sz = Vector2(16.0, 7.0) * sc if axis.x != 0.0 else Vector2(7.0, 16.0) * sc
+	for k in n:
+		var c: Vector2 = base + axis * (float(k) - float(n - 1) / 2.0) * 9.0 * sc
+		draw_rect(Rect2(c - sz / 2.0, sz), col)
+		draw_rect(Rect2(c - sz / 2.0, sz), Color(0, 0, 0, 0.5), false, 1.0)
+
+
+func _draw_corner(sq: Dictionary, r: Rect2, font: Font, ic: Texture2D, sc: float) -> void:
+	var nm: String = str(sq["name"])
+	if ic != null:
+		var s2: float = r.size.x * 0.5
+		draw_texture_rect(ic, Rect2(r.get_center() - Vector2(s2 / 2.0, s2 / 2.0 + 4.0 * sc), Vector2(s2, s2)), false)
+		draw_string(font, Vector2(r.position.x, r.end.y - 8.0), nm, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, Color.WHITE)
+	else:
+		draw_multiline_string(font, Vector2(r.position.x + 2.0, r.get_center().y), nm, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 4.0, 12, 3, Color.WHITE)
+	if str(sq["type"]) == "vacation" and game.s["rules"]["vacation_cash"] and game.s["phase"] != "lobby":
+		var fsz: int = 15 + int(7.0 * _pot_flash)
+		var col: Color = Color.WHITE.lerp(Color("#ffd54a"), 0.6 + 0.4 * _pot_flash)
+		draw_string(font, Vector2(r.position.x, r.position.y + 20.0), "$%d" % pot_shown, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fsz, col)
+
+
+# Casillas de los lados: precio en el borde exterior, nombre en medio, ícono/bandera hacia el centro.
+# En las columnas laterales todo va girado, como en richup.io.
+func _draw_side_cell(i: int, sq: Dictionary, r: Rect2, font: Font, ic: Texture2D, sc: float) -> void:
 	var vertical: bool = (i > 10 and i < 20) or (i > 30 and i < 40)
-	if not vertical:
-		draw_multiline_string(font, Vector2(r.position.x + 2.0, ty), str(sq["name"]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 4.0, 10, 3, Color.WHITE)
+	var ang: float = 0.0
+	if i > 10 and i < 20:
+		ang = PI / 2.0
+	elif i > 30:
+		ang = -PI / 2.0
+	var lw: float = r.size.x
+	var lh: float = r.size.y
+	if vertical:
+		lw = r.size.y
+		lh = r.size.x
+	var outer_up: bool = not (i > 20 and i < 30)
 	var price: String = ""
 	if sq.has("price"):
 		price = "$%d" % int(sq["price"])
@@ -170,26 +299,53 @@ func _draw_cell(i: int, font: Font) -> void:
 		price = "%d%%" % int(sq["percent"])
 	elif sq.has("amount"):
 		price = "$%d" % int(sq["amount"])
-	if vertical:
-		# Columnas laterales: precio (borde exterior), nombre y franja de color (borde interior), todo girado como en richup.io
-		var lw: float = r.size.y
-		var lh: float = r.size.x
-		draw_set_transform(r.get_center(), PI / 2.0 if i < 20 else -PI / 2.0, Vector2.ONE)
-		draw_multiline_string(font, Vector2(-lw / 2.0 + 2.0, -lh / 2.0 + 30.0), str(sq["name"]), HORIZONTAL_ALIGNMENT_CENTER, lw - 4.0, 10, 3, Color.WHITE)
-		if price != "":
-			draw_string(font, Vector2(-lw / 2.0, -lh / 2.0 + 15.0), price, HORIZONTAL_ALIGNMENT_CENTER, lw, 10, Color("#aaaaaa"))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if t == "vacation" and game.s["rules"]["vacation_cash"] and game.s["phase"] != "lobby":
-		var fsz: int = 15 + int(7.0 * _pot_flash)
-		var col: Color = Color.WHITE.lerp(Color("#ffd54a"), 0.6 + 0.4 * _pot_flash)
-		draw_string(font, Vector2(r.position.x, r.get_center().y + 16.0), "$%d" % pot_shown, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fsz, col)
-	if price != "" and not vertical:
-		draw_string(font, Vector2(r.position.x, r.end.y - 5.0), price, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#aaaaaa"))
+	var name_y: float = -lh / 2.0 + 30.0
+	var price_y: float = -lh / 2.0 + 15.0
+	var icon_y: float = lh / 2.0 - 16.0 * sc
+	if not outer_up:
+		name_y = -lh / 2.0 + 36.0
+		price_y = lh / 2.0 - 5.0
+		icon_y = -lh / 2.0 + 16.0 * sc
+	draw_set_transform(r.get_center(), ang, Vector2.ONE)
+	draw_multiline_string(font, Vector2(-lw / 2.0 + 2.0, name_y), str(sq["name"]), HORIZONTAL_ALIGNMENT_CENTER, lw - 4.0, 10, 3, Color.WHITE)
+	if price != "":
+		draw_string(font, Vector2(-lw / 2.0, price_y), price, HORIZONTAL_ALIGNMENT_CENTER, lw, 10, Color("#aaaaaa"))
+	if ic != null:
+		var s2: float = 48.0 * sc
+		draw_texture_rect(ic, Rect2(-s2 / 2.0, icon_y - s2 / 2.0, s2, s2), false)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_cell(i: int, font: Font) -> void:
+	var sq: Dictionary = game.squares[i]
+	var r: Rect2 = cell_rect(i)
+	var sc: float = board_size() / 720.0
+	var t: String = sq["type"]
+	draw_rect(r.grow(-1.0), Color("#211d36"))
+	var pr: Dictionary = {}
+	if game.s["props"].has(i):
+		pr = game.s["props"][i]
+	var flag: Texture2D = null
+	if t == "property":
+		var grp: String = str(sq["group"])
+		flag = _flag(grp)
+		var blur: Texture2D = flags_blur.get(grp)
+		if blur != null:
+			draw_texture_rect(blur, r.grow(-1.0), false, Color(1, 1, 1, 0.4))
+	var ic: Texture2D = _icon(_icon_key(sq))
+	if i == 0 or i == 10 or i == 20 or i == 30:
+		_draw_corner(sq, r, font, ic, sc)
+	else:
+		_draw_side_cell(i, sq, r, font, ic, sc)
+	if t == "property":
+		_draw_houses(i, r, int(pr["houses"]), sc)
 	if not pr.is_empty() and pr["owner"] >= 0:
 		draw_rect(r.grow(-2.0), Color(game.s["players"][pr["owner"]]["color"]), false, 3.0)
 		if pr["mortgaged"]:
 			draw_rect(r.grow(-1.0), Color(0, 0, 0, 0.65))
 			draw_string(font, Vector2(r.position.x, r.get_center().y), "HIPOTECA", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color.WHITE)
+	if t == "property":
+		_draw_flag_circle(i, r, flag, str(sq["group"]), sc)
 
 
 func _draw_die(v: int, pos: Vector2, sz: float) -> void:

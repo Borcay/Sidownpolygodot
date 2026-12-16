@@ -299,6 +299,7 @@ func _act(pid: int, a: Dictionary) -> String:
 		"restart": return _restart(pid)
 		"set_rule": return _set_rule(pid, a)
 		"set_color": return _set_color(pid, a)
+		"sell_property": return _sell_property(pid, a)
 		"trade_counter": return _trade_counter(pid, a)
 		"auction_timeout": return _auction_timeout()
 		"auction_bid": return _auction_bid(pid, a)
@@ -580,7 +581,7 @@ func _mortgage(pid: int, a: Dictionary) -> String:
 			return "Vende primero las casas del grupo"
 	s["players"][pid]["cash"] += int(squares[idx]["price"]) / 2
 	s["props"][idx]["mortgaged"] = true
-	_ev("sell_property", pid)
+	_ev("mortgage", pid)
 	return ""
 
 
@@ -980,3 +981,21 @@ func _net_worth(pid: int) -> int:
 			total += int(sq["price"])
 		total += int(pr["houses"]) * int(sq.get("houseCost", 0))
 	return total
+
+
+# ---------- vender una propiedad al banco por la mitad de su precio (sin casas ni hoteles) ----------
+func _sell_property(pid: int, a: Dictionary) -> String:
+	var idx: int = _owned(pid, a)
+	if idx < 0:
+		return "No puedes vender eso"
+	var pr: Dictionary = s["props"][idx]
+	if int(pr["houses"]) > 0:
+		return "Vende primero las casas y hoteles"
+	if pr["mortgaged"]:
+		return "Primero deshipoteca la propiedad"
+	var value: int = int(float(squares[idx]["price"]) / 2.0)
+	s["players"][pid]["cash"] += value
+	pr["owner"] = -1
+	_log("%s vende %s al banco por $%d" % [s["players"][pid]["name"], squares[idx]["name"], value], pid)
+	_ev("sell_property", pid)
+	return ""

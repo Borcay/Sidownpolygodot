@@ -88,6 +88,12 @@ SidownPoly v0.7(2026/12/15)
 - Agregados algunos sonidos del pack "Richup.io"
 - Agregados sonidos faltantes  del pack "Deltarune"
 
+-SidownPoly v0.8(2026/12/15)
+- Añadidos banderas en forma de circulito en cada casilla
+- Añadida bandera difuminada en cada casilla
+- Añadidas representaciones de las casas y hotel en cada casilla
+- Añadidos iconos para las casillas especiales
+- Añadida la capacidad de poder vender propiedades
 
 
 

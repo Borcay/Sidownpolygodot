@@ -1,0 +1,503 @@
+{
+ "settings": {
+  "startCash": 1500,
+  "salary": 200,
+  "jailFine": 50,
+  "jailPos": 10,
+  "maxJailTurns": 3,
+  "airportRent": [
+   25,
+   50,
+   100,
+   200
+  ],
+  "utilityMult": [
+   4,
+   10
+  ]
+ },
+ "groups": {
+  "brazil": "#2e9e44",
+  "israel": "#3b82f6",
+  "italy": "#e0e0e0",
+  "germany": "#f59e0b",
+  "china": "#ef4444",
+  "france": "#a855f7",
+  "uk": "#14b8a6",
+  "usa": "#ec4899"
+ },
+ "squares": [
+  {
+   "i": 0,
+   "type": "start",
+   "name": "START"
+  },
+  {
+   "i": 1,
+   "type": "property",
+   "name": "Salvador",
+   "group": "brazil",
+   "price": 60,
+   "rent": [
+    2,
+    10,
+    30,
+    90,
+    150,
+    240
+   ],
+   "houseCost": 50,
+   "confirmed": true
+  },
+  {
+   "i": 2,
+   "type": "treasure",
+   "name": "Treasure"
+  },
+  {
+   "i": 3,
+   "type": "property",
+   "name": "Rio",
+   "group": "brazil",
+   "price": 60,
+   "rent": [
+    4,
+    20,
+    60,
+    180,
+    320,
+    450
+   ],
+   "houseCost": 50,
+   "confirmed": false
+  },
+  {
+   "i": 4,
+   "type": "tax",
+   "name": "Earnings Tax",
+   "percent": 10
+  },
+  {
+   "i": 5,
+   "type": "airport",
+   "name": "TLV Airport",
+   "price": 200
+  },
+  {
+   "i": 6,
+   "type": "property",
+   "name": "Tel Aviv",
+   "group": "israel",
+   "price": 100,
+   "rent": [
+    6,
+    30,
+    90,
+    270,
+    400,
+    550
+   ],
+   "houseCost": 50,
+   "confirmed": false
+  },
+  {
+   "i": 7,
+   "type": "property",
+   "name": "Haifa",
+   "group": "israel",
+   "price": 110,
+   "rent": [
+    6,
+    30,
+    90,
+    270,
+    400,
+    550
+   ],
+   "houseCost": 50,
+   "confirmed": false
+  },
+  {
+   "i": 8,
+   "type": "surprise",
+   "name": "Surprise"
+  },
+  {
+   "i": 9,
+   "type": "property",
+   "name": "Jerusalem",
+   "group": "israel",
+   "price": 120,
+   "rent": [
+    8,
+    40,
+    100,
+    300,
+    450,
+    600
+   ],
+   "houseCost": 50,
+   "confirmed": false
+  },
+  {
+   "i": 10,
+   "type": "prison",
+   "name": "Prison"
+  },
+  {
+   "i": 11,
+   "type": "property",
+   "name": "Venice",
+   "group": "italy",
+   "price": 130,
+   "rent": [
+    10,
+    50,
+    150,
+    450,
+    625,
+    750
+   ],
+   "houseCost": 100,
+   "confirmed": false
+  },
+  {
+   "i": 12,
+   "type": "utility",
+   "name": "Power Company",
+   "price": 150
+  },
+  {
+   "i": 13,
+   "type": "property",
+   "name": "Milan",
+   "group": "italy",
+   "price": 140,
+   "rent": [
+    10,
+    50,
+    150,
+    450,
+    625,
+    750
+   ],
+   "houseCost": 100,
+   "confirmed": false
+  },
+  {
+   "i": 14,
+   "type": "property",
+   "name": "Rome",
+   "group": "italy",
+   "price": 160,
+   "rent": [
+    12,
+    60,
+    180,
+    500,
+    700,
+    900
+   ],
+   "houseCost": 100,
+   "confirmed": false
+  },
+  {
+   "i": 15,
+   "type": "airport",
+   "name": "MUC Airport",
+   "price": 200
+  },
+  {
+   "i": 16,
+   "type": "property",
+   "name": "Frankfurt",
+   "group": "germany",
+   "price": 180,
+   "rent": [
+    14,
+    70,
+    200,
+    550,
+    750,
+    950
+   ],
+   "houseCost": 100,
+   "confirmed": false
+  },
+  {
+   "i": 17,
+   "type": "treasure",
+   "name": "Treasure"
+  },
+  {
+   "i": 18,
+   "type": "property",
+   "name": "Munich",
+   "group": "germany",
+   "price": 190,
+   "rent": [
+    14,
+    70,
+    200,
+    550,
+    750,
+    950
+   ],
+   "houseCost": 100,
+   "confirmed": false
+  },
+  {
+   "i": 19,
+   "type": "property",
+   "name": "Berlin",
+   "group": "germany",
+   "price": 190,
+   "rent": [
+    16,
+    80,
+    220,
+    600,
+    800,
+    1000
+   ],
+   "houseCost": 100,
+   "confirmed": false
+  },
+  {
+   "i": 20,
+   "type": "vacation",
+   "name": "Vacation"
+  },
+  {
+   "i": 21,
+   "type": "property",
+   "name": "Shenzhen",
+   "group": "china",
+   "price": 210,
+   "rent": [
+    18,
+    90,
+    250,
+    700,
+    875,
+    1050
+   ],
+   "houseCost": 150,
+   "confirmed": false
+  },
+  {
+   "i": 22,
+   "type": "surprise",
+   "name": "Surprise"
+  },
+  {
+   "i": 23,
+   "type": "property",
+   "name": "Beijing",
+   "group": "china",
+   "price": 220,
+   "rent": [
+    18,
+    90,
+    250,
+    700,
+    875,
+    1050
+   ],
+   "houseCost": 150,
+   "confirmed": false
+  },
+  {
+   "i": 24,
+   "type": "property",
+   "name": "Shanghai",
+   "group": "china",
+   "price": 240,
+   "rent": [
+    20,
+    100,
+    290,
+    740,
+    920,
+    1100
+   ],
+   "houseCost": 150,
+   "confirmed": true
+  },
+  {
+   "i": 25,
+   "type": "airport",
+   "name": "CDG Airport",
+   "price": 200
+  },
+  {
+   "i": 26,
+   "type": "property",
+   "name": "Lyon",
+   "group": "france",
+   "price": 260,
+   "rent": [
+    22,
+    110,
+    330,
+    800,
+    975,
+    1150
+   ],
+   "houseCost": 150,
+   "confirmed": false
+  },
+  {
+   "i": 27,
+   "type": "utility",
+   "name": "Water Company",
+   "price": 150
+  },
+  {
+   "i": 28,
+   "type": "property",
+   "name": "Toulouse",
+   "group": "france",
+   "price": 270,
+   "rent": [
+    22,
+    110,
+    330,
+    800,
+    975,
+    1150
+   ],
+   "houseCost": 150,
+   "confirmed": false
+  },
+  {
+   "i": 29,
+   "type": "property",
+   "name": "Paris",
+   "group": "france",
+   "price": 280,
+   "rent": [
+    24,
+    120,
+    360,
+    850,
+    1025,
+    1200
+   ],
+   "houseCost": 150,
+   "confirmed": false
+  },
+  {
+   "i": 30,
+   "type": "gotojail",
+   "name": "Go to prison"
+  },
+  {
+   "i": 31,
+   "type": "property",
+   "name": "Liverpool",
+   "group": "uk",
+   "price": 290,
+   "rent": [
+    26,
+    130,
+    390,
+    900,
+    1100,
+    1275
+   ],
+   "houseCost": 200,
+   "confirmed": false
+  },
+  {
+   "i": 32,
+   "type": "property",
+   "name": "Manchester",
+   "group": "uk",
+   "price": 300,
+   "rent": [
+    26,
+    130,
+    390,
+    900,
+    1100,
+    1275
+   ],
+   "houseCost": 200,
+   "confirmed": false
+  },
+  {
+   "i": 33,
+   "type": "treasure",
+   "name": "Treasure"
+  },
+  {
+   "i": 34,
+   "type": "property",
+   "name": "London",
+   "group": "uk",
+   "price": 320,
+   "rent": [
+    28,
+    150,
+    450,
+    1000,
+    1200,
+    1400
+   ],
+   "houseCost": 200,
+   "confirmed": false
+  },
+  {
+   "i": 35,
+   "type": "airport",
+   "name": "JFK Airport",
+   "price": 200
+  },
+  {
+   "i": 36,
+   "type": "surprise",
+   "name": "Surprise"
+  },
+  {
+   "i": 37,
+   "type": "property",
+   "name": "San Francisco",
+   "group": "usa",
+   "price": 360,
+   "rent": [
+    35,
+    175,
+    500,
+    1100,
+    1300,
+    1500
+   ],
+   "houseCost": 200,
+   "confirmed": false
+  },
+  {
+   "i": 38,
+   "type": "tax",
+   "name": "Premium Tax",
+   "amount": 75
+  },
+  {
+   "i": 39,
+   "type": "property",
+   "name": "New York",
+   "group": "usa",
+   "price": 400,
+   "rent": [
+    50,
+    200,
+    600,
+    1400,
+    1700,
+    2000
+   ],
+   "houseCost": 200,
+   "confirmed": true
+  }
+ ]
+}

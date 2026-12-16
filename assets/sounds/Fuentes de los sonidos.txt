@@ -5,7 +5,7 @@ buy (compra): snd_scissorbell_lite.wav
 card (carta): snd_pencilscratch.wav
 dice (tirar dados): snd_horse_gallop.wav
 jail (prisión):  snd_horriblemetalclang.wav
-jail_out:
+jail_out (salir de prisión):
 rent (pagar renta): snd_inst_kickdrum.wav
 tax (impuesto): snd_metal_hit.wav
 turn (es tu turno): snd_plueyrain1.wav
@@ -14,21 +14,23 @@ sell_house (si):
 sell_property(tambien):
 win (victoria): snd_titan_cure.wav
 
+
 RICHUP https://notificationsounds.com/
 bankrupt (bancarrota): 
 build (construir):
 buy (compra):
 card (carta):
-dice (tirar dados): 
-jail (prisión): 
-jail_out:
-rent (pagar renta): 
-tax (impuesto): 
-turn (es tu turno): 
-salary (pasar por START): 
+dice (tirar dados): Powerful Whoosh
+jail (prisión): Enough
+jail_out (salir de prisión):
+rent (pagar renta): Percussion sound
+tax (impuesto):  Percussion sound
+turn (es tu turno): Hold On
+salary (pasar por START): Office2 
 sell_house (si):
 sell_property(tambien):
 win (victoria): 
+
 
 MEME
 bankrupt (bancarrota): 
@@ -37,14 +39,12 @@ buy (compra):
 card (carta):
 dice (tirar dados): 
 jail (prisión): 
-jail_out:
+jail_out (salir de prisión):
 rent (pagar renta): 
 tax (impuesto): 
 turn (es tu turno): 
 salary (pasar por START): 
 sell_house (si):
 sell_property(tambien):
-win (victoria): 
-bankrupt (bancarrota):
 win (victoria): 
 turn (es tu turno): Joyous

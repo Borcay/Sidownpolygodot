@@ -7,7 +7,7 @@ const BoardViewScript = preload("res://scripts/board_view.gd")
 const NetScript = preload("res://scripts/steam_net.gd")
 const AudioScript = preload("res://scripts/audio_manager.gd")
 const ChartScript = preload("res://scripts/money_chart.gd")
-const VERSION: String = "v0.7"
+const VERSION: String = "v0.8"
 const RULE_INFO: Array = [
 	{"key": "double_rent_fullset", "title": "x2 de renta en sets completos", "desc": "Si un jugador tiene todo un grupo de color, la renta base se duplica."},
 	{"key": "vacation_cash", "title": "Dinero de vacaciones", "desc": "Quien caiga en Vacation se queda con todo el dinero recaudado de impuestos y pagos al banco."},
@@ -92,7 +92,12 @@ var rule_checks: Dictionary = {}
 
 
 func _ready() -> void:
-	var txt: String = FileAccess.get_file_as_string("res://data/board.json")
+	var board_path: String = "res://data/board.json"
+	var using_default: bool = false
+	if not FileAccess.file_exists(board_path):
+		board_path = "res://data/board_default.json"
+		using_default = true
+	var txt: String = FileAccess.get_file_as_string(board_path)
 	board_data = JSON.parse_string(txt)
 	game = GameStateScript.new(board_data)
 	DisplayServer.window_set_title("SidownPoly")
@@ -115,6 +120,8 @@ func _ready() -> void:
 	_build_title()
 	audio.play_music("menu")
 	_refresh()
+	if using_default:
+		_toast("Falta data/board.json: se usan los precios por defecto")
 
 
 # ---------- ajustes guardados ----------
@@ -837,6 +844,8 @@ func _refresh_props() -> void:
 				_btn(row, "Deship.", {"type": "unmortgage", "idx": i})
 			else:
 				_btn(row, "Hip.", {"type": "mortgage", "idx": i})
+		if int(pr["houses"]) == 0 and not pr["mortgaged"]:
+			_btn(row, "Vender $%d" % int(float(game.squares[i]["price"]) / 2.0), {"type": "sell_property", "idx": i})
 		props_box.add_child(row)
 	if not any:
 		props_box.add_child(_label("(sin propiedades)"))

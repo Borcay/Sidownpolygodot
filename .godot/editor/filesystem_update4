@@ -2,3 +2,4 @@ res://scripts/board_view.gd
 res://scripts/game_state.gd
 res://scripts/main.gd
 res://scripts/money_chart.gd
+res://scripts/audio_manager.gd
