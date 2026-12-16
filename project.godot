@@ -11,8 +11,10 @@ config_version=5
 [application]
 
 config/name="Sidownpoly"
+config/version="0.9.1"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7")
+config/windows_native_icon="res://assets/img/game-icon.ico"
 
 [display]
 

@@ -7,7 +7,7 @@ const BoardViewScript = preload("res://scripts/board_view.gd")
 const NetScript = preload("res://scripts/steam_net.gd")
 const AudioScript = preload("res://scripts/audio_manager.gd")
 const ChartScript = preload("res://scripts/money_chart.gd")
-const VERSION: String = "v0.9"
+const VERSION: String = "v0.9.1"
 const RULE_INFO: Array = [
 	{"key": "double_rent_fullset", "title": "x2 de renta en sets completos", "desc": "Si un jugador tiene todo un grupo de color, la renta base se duplica."},
 	{"key": "vacation_cash", "title": "Dinero de vacaciones", "desc": "Quien caiga en Vacation se queda con todo el dinero recaudado de impuestos y pagos al banco."},
@@ -89,6 +89,10 @@ var auction_deadline_ms: int = 0
 var auction_seen_id: int = -1
 var auction_time_label: Label
 var cash_before: Array = []
+var show_fps: bool = false
+var fps_label: Label
+var fps_check: CheckBox
+var _fps_t: float = 0.0
 var fx_layer: Control
 var changelog_dialog: AcceptDialog
 var changelog_text: RichTextLabel
@@ -122,6 +126,7 @@ func _ready() -> void:
 	_build_trade_dialog()
 	board_view.setup(game, board_data)
 	_build_title()
+	_build_fps_label()
 	audio.play_music("menu")
 	_refresh()
 	if using_default:
@@ -136,6 +141,7 @@ func _load_settings() -> void:
 		audio.pack_id = str(cf.get_value("audio", "pack", "deltarune"))
 		audio.music_volume = float(cf.get_value("audio", "music_volume", 0.4))
 		fullscreen = bool(cf.get_value("video", "fullscreen", false))
+		show_fps = bool(cf.get_value("video", "show_fps", false))
 	audio.load_pack(audio.pack_id)
 	audio.set_volume(audio.volume)
 	audio.set_music_volume(audio.music_volume)
@@ -149,6 +155,7 @@ func _save_settings() -> void:
 	cf.set_value("audio", "pack", audio.pack_id)
 	cf.set_value("audio", "music_volume", audio.music_volume)
 	cf.set_value("video", "fullscreen", fullscreen)
+	cf.set_value("video", "show_fps", show_fps)
 	cf.save(SETTINGS_PATH)
 
 
@@ -405,6 +412,11 @@ func _build_options() -> void:
 	fs_check.set_pressed_no_signal(fullscreen)
 	fs_check.toggled.connect(_on_fullscreen)
 	v.add_child(fs_check)
+	fps_check = CheckBox.new()
+	fps_check.text = "Mostrar FPS"
+	fps_check.set_pressed_no_signal(show_fps)
+	fps_check.toggled.connect(_on_fps)
+	v.add_child(fps_check)
 	add_child(options_dialog)
 
 
@@ -679,7 +691,7 @@ func _play_roll() -> void:
 	await get_tree().create_timer(0.65).timeout
 	board_view.rolling = false
 	board_view.dice_override = game.s["dice"].duplicate()
-	board_view.queue_redraw()
+	board_view.refresh_all()
 	await board_view.animate_moves(game.s["moves"])
 	board_view.dice_override = []
 	busy = false
@@ -745,7 +757,7 @@ func _btn(parent: Control, text: String, action: Dictionary, disabled: bool = fa
 
 
 func _refresh() -> void:
-	board_view.queue_redraw()
+	board_view.refresh_all()
 	var st: Dictionary = game.s
 	var me_v: int = -1
 	if st["phase"] == "play":
@@ -1282,7 +1294,12 @@ func _track_auction() -> void:
 		auction_deadline_ms = Time.get_ticks_msec() + secs * 1000 if secs > 0 else 0
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if show_fps and fps_label != null:
+		_fps_t += delta
+		if _fps_t >= 0.25:
+			_fps_t = 0.0
+			fps_label.text = "FPS: %d" % int(Engine.get_frames_per_second())
 	if game == null or auction_deadline_ms <= 0 or game.s["auction"].is_empty():
 		return
 	var left: int = int(ceil(float(auction_deadline_ms - Time.get_ticks_msec()) / 1000.0))
@@ -1376,14 +1393,20 @@ func _cash_list() -> Array:
 # Al terminar una tirada: junto al nombre de cada jugador sale la diferencia TOTAL de dinero de esa tirada.
 func _show_deltas() -> void:
 	var players: Array = game.s["players"]
-	if cash_before.size() != players.size():
-		cash_before = []
-		return
-	for p in players:
-		var d: int = int(p["cash"]) - int(cash_before[int(p["id"])])
-		if d != 0:
-			_float_delta(int(p["id"]), d)
+	var deltas: Array = []
+	if cash_before.size() == players.size():
+		for p in players:
+			var d: int = int(p["cash"]) - int(cash_before[int(p["id"])])
+			if d != 0:
+				deltas.append([int(p["id"]), d])
 	cash_before = []
+	if deltas.is_empty():
+		return
+	# Las filas se acaban de crear: hay que esperar a que el contenedor las acomode para leer su posición real.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for e in deltas:
+		_float_delta(int(e[0]), int(e[1]))
 
 
 func _float_delta(pid: int, d: int) -> void:
@@ -1405,3 +1428,24 @@ func _float_delta(pid: int, d: int) -> void:
 	tw.tween_property(l, "position:y", l.position.y - 26.0, 2.2)
 	tw.tween_property(l, "modulate:a", 0.0, 1.4).set_delay(0.8)
 	tw.finished.connect(l.queue_free)
+
+
+# ---------- indicador de FPS (esquina superior izquierda) ----------
+func _build_fps_label() -> void:
+	var cl: CanvasLayer = CanvasLayer.new()
+	cl.layer = 100
+	add_child(cl)
+	fps_label = Label.new()
+	fps_label.position = Vector2(8, 4)
+	fps_label.add_theme_font_size_override("font_size", 16)
+	fps_label.add_theme_color_override("font_color", Color("#7cfc7c"))
+	fps_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	fps_label.add_theme_constant_override("outline_size", 4)
+	fps_label.visible = show_fps
+	cl.add_child(fps_label)
+
+
+func _on_fps(on: bool) -> void:
+	show_fps = on
+	fps_label.visible = on
+	_save_settings()

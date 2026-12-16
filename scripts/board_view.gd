@@ -3,6 +3,7 @@ extends Control
 
 signal cell_clicked(i: int)
 signal step_started
+const TokenLayerScript = preload("res://scripts/token_layer.gd")
 
 var game = null
 var board: Dictionary = {}
@@ -18,6 +19,7 @@ var _pot_flash: float = 0.0
 var face: Dictionary = {}        # id del jugador -> ángulo hacia donde mira mientras se desliza
 var tex_body: Texture2D = null
 var tex_eyes: Texture2D = null
+var layer: Control = null         # capa dinámica (dados y fichas)
 var flags: Dictionary = {}        # grupo -> bandera (Texture2D o null)
 var flags_blur: Dictionary = {}   # grupo -> versión difuminada para el fondo de la casilla
 var icons: Dictionary = {}        # clave -> ícono (Texture2D o null)
@@ -31,6 +33,11 @@ const FS_PRICE: int = 12
 
 
 func _ready() -> void:
+	layer = TokenLayerScript.new()
+	layer.bv = self
+	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(layer)
 	if ResourceLoader.exists("res://assets/img/token_body.png"):
 		tex_body = load("res://assets/img/token_body.png") as Texture2D
 	if ResourceLoader.exists("res://assets/img/token_eyes.png"):
@@ -62,7 +69,7 @@ func sync_positions() -> void:
 		for p in game.s["players"]:
 			shown[p["id"]] = p["pos"]
 			jail_shown[p["id"]] = p["in_jail"]
-	queue_redraw()
+	refresh_all()
 
 
 func _process(delta: float) -> void:
@@ -77,7 +84,7 @@ func _process(delta: float) -> void:
 		if _flick_t > 0.07:
 			_flick_t = 0.0
 			_flick = [randi_range(1, 6), randi_range(1, 6)]
-		queue_redraw()
+		layer.queue_redraw()
 
 
 # ---------- geometría (idéntica al tablero web) ----------
@@ -85,6 +92,13 @@ func _dims() -> Dictionary:
 	var w: float = minf(size.x, size.y)
 	var cn: float = w * 84.0 / 720.0
 	return {"w": w, "cn": cn, "cw": (w - 2.0 * cn) / 9.0}
+
+
+# Redibuja el tablero (casillas) y la capa de fichas/dados.
+func refresh_all() -> void:
+	queue_redraw()
+	if layer != null:
+		layer.queue_redraw()
 
 
 func board_size() -> float:
@@ -151,8 +165,6 @@ func _draw() -> void:
 	var font: Font = font_custom if font_custom != null else ThemeDB.fallback_font
 	for i in 40:
 		_draw_cell(i, font)
-	_draw_dice(w)
-	_draw_tokens()
 
 
 # ---------- banderas e íconos (PNG opcionales en assets/img/flags y assets/img/icons) ----------
@@ -418,75 +430,6 @@ func _draw_cell(i: int, font: Font) -> void:
 		_draw_flag_circle(i, r, flag, str(sq["group"]), sc)
 
 
-func _draw_die(v: int, pos: Vector2, sz: float) -> void:
-	draw_rect(Rect2(pos, Vector2(sz, sz)), Color.WHITE)
-	var layouts: Dictionary = {
-		1: [[1, 1]], 2: [[0, 0], [2, 2]], 3: [[0, 0], [1, 1], [2, 2]],
-		4: [[0, 0], [2, 0], [0, 2], [2, 2]], 5: [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]],
-		6: [[0, 0], [2, 0], [0, 1], [2, 1], [0, 2], [2, 2]],
-	}
-	for pip in layouts[v]:
-		draw_circle(pos + Vector2(sz * (0.2 + 0.3 * pip[0]), sz * (0.2 + 0.3 * pip[1])), sz * 0.07, Color("#222222"))
-
-
-func _draw_dice(w: float) -> void:
-	if game.s["phase"] == "lobby":
-		return
-	var dv: Array = game.s["dice"]
-	if rolling:
-		dv = _flick
-	elif dice_override.size() == 2:
-		dv = dice_override
-	var sz: float = w * 70.0 / 720.0
-	var y: float = origin().y + w * (84.0 + 40.0) / 720.0
-	_draw_die(int(dv[0]), Vector2(origin().x + w / 2.0 - sz * 1.2, y), sz)
-	_draw_die(int(dv[1]), Vector2(origin().x + w / 2.0 + sz * 0.2, y), sz)
-
-
-func _draw_tokens() -> void:
-	var sc: float = board_size() / 720.0
-	var tsize: float = 30.0 * sc
-	var half: float = tsize / 2.0
-	for p in game.s["players"]:
-		if p["bankrupt"]:
-			continue
-		var pid: int = p["id"]
-		var pos: Vector2
-		var angle: float = 0.0
-		var cell: int = int(shown.get(pid, p["pos"]))
-		if tok.has(pid):
-			pos = tok[pid]
-			angle = float(face.get(pid, 0.0))
-		else:
-			var k: int = 0
-			var n: int = 0
-			for o in game.s["players"]:
-				if o["bankrupt"] or tok.has(o["id"]) or int(shown.get(o["id"], o["pos"])) != cell:
-					continue
-				if o["id"] == pid:
-					k = n
-				n += 1
-			var rows: int = int(ceil(float(n) / 3.0))
-			var row: int = k / 3
-			var in_row: int = mini(3, n - row * 3)
-			var sp: float = 23.0 * sc
-			pos = _center(cell) + Vector2((float(k % 3) - float(in_row - 1) / 2.0) * sp, (float(row) - float(rows - 1) / 2.0) * sp)
-			if cell == 10:
-				pos += _jail_offset(bool(jail_shown.get(pid, p["in_jail"])))
-			angle = (_center(cell + 1) - _center(cell)).angle()   # mira hacia la casilla siguiente
-		if game.s["phase"] == "play" and game.cur()["id"] == pid:
-			draw_arc(pos, half * 1.1, 0.0, TAU, 28, Color.WHITE, 2.0)
-		if tex_body != null:
-			draw_texture_rect(tex_body, Rect2(pos - Vector2(half, half), Vector2(tsize, tsize)), false, Color(p["color"]))
-			if tex_eyes != null:
-				draw_set_transform(pos, angle, Vector2.ONE)
-				draw_texture_rect(tex_eyes, Rect2(Vector2(-half, -half), Vector2(tsize, tsize)), false)
-				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		else:
-			draw_circle(pos, half * 0.8, Color(p["color"]))
-			draw_arc(pos, half * 0.8, 0.0, TAU, 24, Color.BLACK, 1.0)
-
-
 # ---------- animación de movimiento: cada deslizamiento dura 0.25 s ----------
 # En la casilla de prisión, los presos se dibujan un poco abajo y los que solo pasan o ya salieron, un poco arriba.
 func _jail_offset(in_jail: bool) -> Vector2:
@@ -520,7 +463,7 @@ func _set_token(u: float, m: Dictionary) -> void:
 	var ahead: Vector2 = _pos_at(m, minf(u + 0.06, 1.0)) - tok[int(m["pid"])]
 	if ahead.length() > 0.3:
 		face[int(m["pid"])] = ahead.angle()
-	queue_redraw()
+	layer.queue_redraw()
 
 
 func animate_moves(moves: Array) -> void:

@@ -1,3 +1,9 @@
+SidownPoly v0.9.1(2026/12/16)
+- Añadido indicador de FPS al menu de opciones (activado por default)
+- Solucionado problema de lag al separar las capas del tablero y jugadores
+- Arreglado error donde las ganancias y perdidas de cada jugador se overlappeaban encima del primer jugador si habia más de una a la vez
+- Añadido icono a la pestaña y barra de tareas de windows
+
 SidownPoly v0.9(2026/12/16)
 - Añadido Changelog a la pantalla de inicio
 - Añadido indicador de ganancia y perdida por tirada de dados al lado del nombre del jugador
