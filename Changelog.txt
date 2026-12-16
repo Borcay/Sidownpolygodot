@@ -1,3 +1,11 @@
+SidownPoly v1.0 (2026/12/16)
+- Añadidos colores de jugador a la ventana de tradeos
+- Añadidos colores de jugador a la sección de propiedades
+- Modificada la forma de visualización del dueño de una casilla para ser más como richup.io
+- Modificada la visualización de la información de una casilla, añadiendo tarjeta desplegable
+- Eliminado el texto de START de la casilla inicial
+- Eliminados avisos redundantes sobre las cartas y casillas especiales
+
 SidownPoly v0.9.1(2026/12/16)
 - Añadido indicador de FPS al menu de opciones (activado por default)
 - Solucionado problema de lag al separar las capas del tablero y jugadores

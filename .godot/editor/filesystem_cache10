@@ -1,7 +1,7 @@
 78098b89c88a74ebe8c20117b8754620
-::res://::1797399817
-Changelog.txt::TextFile::-1::1797399776::0::1::::<><><>0<>0<><>::
-export_presets.cfg::TextFile::-1::1797229104::0::1::::<><><>0<>0<><>::
+::res://::1797453205
+Changelog.txt::TextFile::-1::1797402722::0::1::::<><><>0<>0<><>::
+export_presets.cfg::TextFile::-1::1797402040::0::1::::<><><>0<>0<><>::
 steam_appid.txt::TextFile::-1::1796897152::0::1::::<><><>0<>0<><>::
 ::res://addons/::1796879573
 ::res://addons/godotsteam/::1796879575
@@ -20,11 +20,12 @@ updating.tscn::PackedScene::4844468035779095226::1796879573::0::1::::<><><>0<>0<
 ::res://addons/godotsteam/linuxarm64/::1796879574
 ::res://addons/godotsteam/osx/::1796879574
 ::res://addons/godotsteam/win32/::1796879574
-::res://addons/godotsteam/win64/::1797398687
+::res://addons/godotsteam/win64/::1797453198
 ::res://assets/::1797398592
 ::res://assets/fonts/::1797404696
-::res://assets/img/::1797400389
+::res://assets/img/::1797453167
 game icon.png::CompressedTexture2D::6721717734181724919::1797400389::1797400391::1::::<><><>0<>0<>e85a65385f506e1cc4d2571cd9f125da<>res://.godot/imported/game icon.png-a857b4010a9d65e04ad63f6eb57e4a55.ctex::
+game-icon.ico::OtherFile::-1::1797401557::0::1::::<><><>0<>0<><>::
 LEEME.txt::TextFile::-1::1796804828::0::1::::<><><>0<>0<><>::
 token_body.png::CompressedTexture2D::1060007806894418480::1797379672::1797362067::1::::<><><>0<>0<>ea48feb176f62c326ec19ad822e38828<>res://.godot/imported/token_body.png-187a69959449321b566efc1c9367c5c8.ctex::
 token_eyes.png::CompressedTexture2D::6944597496155325396::1797379672::1797362067::1::::<><><>0<>0<>25a17b75d5b94e2efe74cf7c62b9b773<>res://.godot/imported/token_eyes.png-082c7a8fee387f24e44ec89ca2dc3944.ctex::
@@ -360,11 +361,11 @@ tax_premium.png::CompressedTexture2D::1910934747129245032::1797385179::179738520
 treasure.png::CompressedTexture2D::5236847452445881936::1797385125::1797385203::1::::<><><>0<>0<>dcbf6332ab6a9025624027dbed3d204a<>res://.godot/imported/treasure.png-91a0bd1f0381a1fba491b1ffdd578f58.ctex::
 vacation.png::CompressedTexture2D::3629752018617983388::1797385058::1797385203::1::::<><><>0<>0<>2948f6ea8eda3a2e44b17e3a4666d382<>res://.godot/imported/vacation.png-ed25e93ff9de12aa4cab7a5d818f434e.ctex::
 water.png::CompressedTexture2D::6418084017728307445::1797385102::1797385203::1::::<><><>0<>0<>f01cb3d4fbbd68f521609d7dd415ed34<>res://.godot/imported/water.png-d52b8afafff067b58f8a9a4d79838c70.ctex::
-::res://assets/music/::1797399817
+::res://assets/music/::1797453167
 game1.mp3::AudioStreamMP3::1159662856658495436::1797230617::1797230862::1::::<><><>0<>0<>ece222355294fc4e61c48a39f8ee08cb<>res://.godot/imported/game1.mp3-2d47308428893291efe76555f6c8c605.mp3str::
 menu.mp3::AudioStreamMP3::7912933537127865136::1797230848::1797230862::1::::<><><>0<>0<>f97a90ec85bd6ea712f7cfc123a64868<>res://.godot/imported/menu.mp3-791e5dfe8c2b4a8a7dc1091bdc60d351.mp3str::
 tracks.json::JSON::-1::1797248346::0::1::::<><><>0<>0<><>::
-::res://assets/sounds/::1797399817
+::res://assets/sounds/::1797453167
 Fuentes de los sonidos.txt::TextFile::-1::1797383869::0::1::::<><><>0<>0<><>::
 packs.json::JSON::-1::1797076026::0::1::::<><><>0<>0<><>::
 ::res://assets/sounds/deltarune/::1797383305
@@ -392,16 +393,17 @@ salary.ogg::AudioStreamOggVorbis::3538875528629019382::1797381517::1797383305::1
 tax.mp3::AudioStreamMP3::4035843164992039923::1797382559::1797383305::1::::<><><>0<>0<>85b8e62e75a3c4b14e733230ee49498a<>res://.godot/imported/tax.mp3-90e374b5f576d56a12c0647820fd2321.mp3str::
 turn.mp3::AudioStreamMP3::8225553016566205701::1797381454::1797383305::1::::<><><>0<>0<>8cfd382a12b33db4c55398973b017d5a<>res://.godot/imported/turn.mp3-bed18d3ae1552a8f78a29ae1c1f848d2.mp3str::
 win.mp3::AudioStreamMP3::146825873177901951::1797381495::1797383305::1::::<><><>0<>0<>cc8847390f5b565cac1c0f1dda629559<>res://.godot/imported/win.mp3-1c6b6a80386e2236a4391d4f18022bdc.mp3str::
-::res://data/::1797399817
+::res://data/::1797453167
 board.json::JSON::-1::1797380690::0::1::::<><><>0<>0<><>::
 board_default.json::JSON::-1::1797398500::0::1::::<><><>0<>0<><>::
-::res://scenes/::1797399817
+::res://scenes/::1797453167
 main.tscn::PackedScene::-1::1796896086::0::1::::<><><>0<>0<><>::res://scripts/main.gd
-::res://scripts/::1797399845
+::res://scripts/::1797453167
 audio_manager.gd::GDScript::1843465988395781072::1797398500::0::1::::<>Node<><>0<>0<><>::
-board_view.gd::GDScript::7776753591321794162::1797399844::0::1::::<>Control<><>0<>0<><>::
-game_state.gd::GDScript::5994610212238359330::1797399844::0::1::::<>RefCounted<><>0<>0<><>::
-main.gd::GDScript::7670003303891344250::1797399844::0::1::::<>Control<><>0<>0<><>::
-money_chart.gd::GDScript::7949251763594827103::1797399845::0::1::::<>Control<><>0<>0<><>::
+board_view.gd::GDScript::7776753591321794162::1797450994::0::1::::<>Control<><>0<>0<><>::
+game_state.gd::GDScript::5994610212238359330::1797404688::0::1::::<>RefCounted<><>0<>0<><>::
+main.gd::GDScript::7670003303891344250::1797450994::0::1::::<>Control<><>0<>0<><>::
+money_chart.gd::GDScript::7949251763594827103::1797381976::0::1::::<>Control<><>0<>0<><>::
+square_card.gd::GDScript::4908844246031788880::1797450994::0::1::::<>Control<><>0<>0<><>::
 steam_net.gd::GDScript::786990851275700982::1797251810::0::1::::<>Node<><>0<>0<><>::
 token_layer.gd::GDScript::7136578204910418665::1797417688::0::1::::<>Control<><>0<>0<><>::

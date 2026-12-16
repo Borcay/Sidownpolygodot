@@ -7,7 +7,8 @@ const BoardViewScript = preload("res://scripts/board_view.gd")
 const NetScript = preload("res://scripts/steam_net.gd")
 const AudioScript = preload("res://scripts/audio_manager.gd")
 const ChartScript = preload("res://scripts/money_chart.gd")
-const VERSION: String = "v0.9.1"
+const VERSION: String = "v1.0"
+const SquareCardScript = preload("res://scripts/square_card.gd")
 const RULE_INFO: Array = [
 	{"key": "double_rent_fullset", "title": "x2 de renta en sets completos", "desc": "Si un jugador tiene todo un grupo de color, la renta base se duplica."},
 	{"key": "vacation_cash", "title": "Dinero de vacaciones", "desc": "Quien caiga en Vacation se queda con todo el dinero recaudado de impuestos y pagos al banco."},
@@ -54,7 +55,7 @@ var debug_box: VBoxContainer
 var players_box: VBoxContainer
 var actions_box: HFlowContainer
 var trades_box: VBoxContainer
-var info_label: RichTextLabel
+var square_card: Control
 var props_box: VBoxContainer
 var log_label: RichTextLabel
 var chat_box: VBoxContainer
@@ -218,6 +219,11 @@ func _build_ui() -> void:
 	log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cv.add_child(log_label)
 	_build_rules_panel(cv)
+	square_card = SquareCardScript.new()
+	square_card.bv = board_view
+	square_card.game = game
+	square_card.hide()
+	board_view.add_child(square_card)
 	board_view.resized.connect(_fit_overlay)
 
 	var side: VBoxContainer = VBoxContainer.new()
@@ -322,11 +328,6 @@ func _build_ui() -> void:
 	trades_box = VBoxContainer.new()
 	side.add_child(trades_box)
 
-	info_label = RichTextLabel.new()
-	info_label.bbcode_enabled = true
-	info_label.fit_content = true
-	info_label.text = ""
-	side.add_child(info_label)
 
 	var sc: ScrollContainer = ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -698,7 +699,6 @@ func _play_roll() -> void:
 	var lc: Dictionary = game.s["last_card"]
 	if not lc.is_empty() and int(lc["seq"]) != last_card_seq:
 		last_card_seq = int(lc["seq"])
-		_toast("Carta: %s" % lc["text"])
 		audio.play("card")
 	_refresh()
 	_show_deltas()
@@ -735,8 +735,6 @@ func _check_new_trades() -> void:
 		if seen_trades.has(id):
 			continue
 		seen_trades[id] = true
-		if trades_primed and mode == "online" and int(t["to"]) == my_pid:
-			_toast("%s te propone un trato" % game.s["players"][int(t["from"])]["name"])
 	trades_primed = true
 
 
@@ -856,7 +854,10 @@ func _refresh_props() -> void:
 	var me: int = _viewer_pid()
 	if me < 0 or me >= st["players"].size():
 		return
-	props_box.add_child(_label("Propiedades de %s" % st["players"][me]["name"]))
+	var pcol: Color = Color(st["players"][me]["color"])
+	var head_l: Label = _label("Propiedades de %s" % st["players"][me]["name"])
+	head_l.add_theme_color_override("font_color", pcol)
+	props_box.add_child(head_l)
 	var any: bool = false
 	for i in game.squares.size():
 		if not st["props"].has(i) or st["props"][i]["owner"] != me:
@@ -866,6 +867,7 @@ func _refresh_props() -> void:
 		var row: HBoxContainer = HBoxContainer.new()
 		var name_l: Label = _label("%s %s%s" % [game.squares[i]["name"], "H".repeat(int(pr["houses"])), " (hip.)" if pr["mortgaged"] else ""])
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_l.add_theme_color_override("font_color", pcol)
 		row.add_child(name_l)
 		if game.squares[i]["type"] == "property":
 			_btn(row, "+", {"type": "build", "idx": i})
@@ -907,9 +909,28 @@ func _refresh_trades() -> void:
 		var panel: PanelContainer = PanelContainer.new()
 		var v: VBoxContainer = VBoxContainer.new()
 		panel.add_child(v)
-		var l: Label = _label("%s -> %s\nDa: %s\nA cambio de: %s" % [st["players"][f]["name"], st["players"][to]["name"], _desc(t["give"]), _desc(t["get"])])
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(l)
+		var cf: Color = Color(st["players"][f]["color"])
+		var ct: Color = Color(st["players"][to]["color"])
+		var hdr: HBoxContainer = HBoxContainer.new()
+		var h1: Label = _label(str(st["players"][f]["name"]))
+		h1.add_theme_color_override("font_color", cf)
+		var h2: Label = _label("  ->  ")
+		var h3: Label = _label(str(st["players"][to]["name"]))
+		h3.add_theme_color_override("font_color", ct)
+		hdr.add_child(h1)
+		hdr.add_child(h2)
+		hdr.add_child(h3)
+		v.add_child(hdr)
+		var l1: Label = _label("Da: %s" % _desc(t["give"]))
+		l1.add_theme_color_override("font_color", cf)
+		l1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l1.custom_minimum_size = Vector2(260, 0)
+		v.add_child(l1)
+		var l2: Label = _label("A cambio de: %s" % _desc(t["get"]))
+		l2.add_theme_color_override("font_color", ct)
+		l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l2.custom_minimum_size = Vector2(260, 0)
+		v.add_child(l2)
 		var row: HBoxContainer = HBoxContainer.new()
 		v.add_child(row)
 		if mode == "local" or to == my_pid:
@@ -941,7 +962,10 @@ func _trade_column(parent: Control, owner_id: int, title: String, pre_props: Arr
 	var col: VBoxContainer = VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(col)
-	col.add_child(_label(title))
+	var ccol: Color = Color(game.s["players"][owner_id]["color"])
+	var title_l: Label = _label(title)
+	title_l.add_theme_color_override("font_color", ccol)
+	col.add_child(title_l)
 	var sc: ScrollContainer = ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(0, 230)
 	col.add_child(sc)
@@ -959,6 +983,8 @@ func _trade_column(parent: Control, owner_id: int, title: String, pre_props: Arr
 		var cb: CheckBox = CheckBox.new()
 		cb.text = "%s%s" % [game.squares[i]["name"], " (hip.)" if game.s["props"][i]["mortgaged"] else ""]
 		cb.disabled = blocked
+		for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			cb.add_theme_color_override(cn, ccol)
 		cb.button_pressed = pre_props.has(i) and not blocked
 		if blocked:
 			cb.tooltip_text = "Tiene casas en su grupo: véndelas antes"
@@ -1035,19 +1061,20 @@ func _send_trade() -> void:
 
 # ---------- ficha de casilla ----------
 func _on_cell(i: int) -> void:
-	var sq: Dictionary = game.squares[i]
-	var t: String = "[b]%s[/b]" % sq["name"]
-	if sq["type"] == "property":
-		var names: Array = ["Base", "1 casa", "2 casas", "3 casas", "4 casas", "Hotel"]
-		var parts: Array = []
-		for k in 6:
-			parts.append("%s $%d" % [names[k], int(sq["rent"][k])])
-		t += "\nPrecio $%d  |  Casa $%d  |  Hipoteca $%d\nRenta: %s" % [int(sq["price"]), int(sq["houseCost"]), int(sq["price"]) / 2, " · ".join(PackedStringArray(parts))]
-	elif sq.has("price"):
-		t += "\nPrecio $%d" % int(sq["price"])
-	if game.s["props"].has(i) and game.s["props"][i]["owner"] >= 0:
-		t += "\nDueño: %s" % game.s["players"][game.s["props"][i]["owner"]]["name"]
-	info_label.text = t
+	if i < 0:
+		square_card.hide()
+		return
+	var t: String = str(game.squares[i]["type"])
+	if not (t in ["property", "airport", "utility", "tax"]):
+		square_card.hide()
+		return
+	var r: Rect2 = board_view.cell_rect(i)
+	var mid_x: float = board_view.origin().x + board_view.board_size() / 2.0
+	var x: float = r.end.x + 24.0
+	if r.get_center().x > mid_x:
+		x = r.position.x - SquareCardScript.CW - 24.0
+	var y: float = clampf(r.get_center().y - SquareCardScript.CH / 2.0, 8.0, maxf(8.0, board_view.size.y - SquareCardScript.CH - 8.0))
+	square_card.open(i, Vector2(x, y))
 
 
 # ---------- pantalla de título y fin de partida ----------

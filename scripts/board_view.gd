@@ -342,7 +342,8 @@ func _draw_corner(sq: Dictionary, r: Rect2, font: Font, ic: Texture2D, sc: float
 	if ic != null:
 		var s2: float = r.size.x * 0.5
 		draw_texture_rect(ic, Rect2(r.get_center() - Vector2(s2 / 2.0, s2 / 2.0 + 4.0 * sc), Vector2(s2, s2)), false)
-		draw_string(font, Vector2(r.position.x, r.end.y - 8.0), nm, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, FS_NAME + 1, Color.WHITE)
+		if str(sq["type"]) != "start":
+			draw_string(font, Vector2(r.position.x, r.end.y - 8.0), nm, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, FS_NAME + 1, Color.WHITE)
 	else:
 		draw_multiline_string(font, Vector2(r.position.x + 2.0, r.get_center().y), nm, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 4.0, FS_NAME + 2, 3, Color.WHITE)
 	if str(sq["type"]) == "vacation" and game.s["rules"]["vacation_cash"] and game.s["phase"] != "lobby":
@@ -387,15 +388,40 @@ func _draw_side_cell(i: int, sq: Dictionary, r: Rect2, font: Font, ic: Texture2D
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-func _border_style(hex: String) -> StyleBoxFlat:
-	if not _border_cache.has(hex):
+# Dueño de una propiedad: una franja del color del jugador sobre el tercio exterior de la casilla (donde estaba el precio).
+func _owner_side(i: int) -> int:
+	if i < 10:
+		return 0
+	if i < 20:
+		return 1
+	if i < 30:
+		return 2
+	return 3
+
+
+func _owner_rect(i: int, r: Rect2) -> Rect2:
+	var rr: Rect2 = r.grow(-1.0)
+	match _owner_side(i):
+		0:
+			return Rect2(rr.position.x, rr.position.y, rr.size.x, rr.size.y / 3.0)
+		1:
+			return Rect2(rr.end.x - rr.size.x / 3.0, rr.position.y, rr.size.x / 3.0, rr.size.y)
+		2:
+			return Rect2(rr.position.x, rr.end.y - rr.size.y / 3.0, rr.size.x, rr.size.y / 3.0)
+	return Rect2(rr.position.x, rr.position.y, rr.size.x / 3.0, rr.size.y)
+
+
+func _owner_style(hex: String, side: int) -> StyleBoxFlat:
+	var key: String = "%s_%d" % [hex, side]
+	if not _border_cache.has(key):
 		var sb: StyleBoxFlat = StyleBoxFlat.new()
-		sb.draw_center = false
-		sb.set_border_width_all(3)
-		sb.border_color = Color(hex)
-		sb.set_corner_radius_all(6)
-		_border_cache[hex] = sb
-	return _border_cache[hex]
+		sb.bg_color = Color(hex)
+		sb.corner_radius_top_left = 6 if (side == 0 or side == 3) else 0
+		sb.corner_radius_top_right = 6 if (side == 0 or side == 1) else 0
+		sb.corner_radius_bottom_right = 6 if (side == 1 or side == 2) else 0
+		sb.corner_radius_bottom_left = 6 if (side == 2 or side == 3) else 0
+		_border_cache[key] = sb
+	return _border_cache[key]
 
 
 func _draw_cell(i: int, font: Font) -> void:
@@ -422,7 +448,7 @@ func _draw_cell(i: int, font: Font) -> void:
 	if t == "property":
 		_draw_houses(i, r, int(pr["houses"]), sc)
 	if not pr.is_empty() and pr["owner"] >= 0:
-		draw_style_box(_border_style(str(game.s["players"][pr["owner"]]["color"])), r.grow(-2.0))
+		draw_style_box(_owner_style(str(game.s["players"][pr["owner"]]["color"]), _owner_side(i)), _owner_rect(i, r))
 		if pr["mortgaged"]:
 			draw_style_box(_overlay_style, r.grow(-1.0))
 			draw_string(font, Vector2(r.position.x, r.get_center().y), "HIPOTECA", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, Color.WHITE)
@@ -484,3 +510,4 @@ func _gui_input(event: InputEvent) -> void:
 			if cell_rect(i).has_point(event.position):
 				cell_clicked.emit(i)
 				return
+		cell_clicked.emit(-1)
