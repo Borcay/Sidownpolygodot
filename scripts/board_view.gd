@@ -152,10 +152,17 @@ func _draw_cell(i: int, font: Font) -> void:
 			var n: int = 1 if h == 5 else h
 			var bw: float = 16.0 if h == 5 else 7.0
 			var total: float = n * bw + (n - 1) * 2.0
-			var x0: float = sr.get_center().x - total / 2.0
-			for k in n:
-				draw_rect(Rect2(x0 + k * (bw + 2.0), sr.get_center().y - 3.0, bw, 6.0), hc)
-	draw_multiline_string(font, Vector2(r.position.x + 2.0, ty), str(sq["name"]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 4.0, 10, 3, Color.WHITE)
+			if sr.size.y > sr.size.x:
+				var y0: float = sr.get_center().y - total / 2.0
+				for k in n:
+					draw_rect(Rect2(sr.get_center().x - 3.0, y0 + k * (bw + 2.0), 6.0, bw), hc)
+			else:
+				var x0: float = sr.get_center().x - total / 2.0
+				for k in n:
+					draw_rect(Rect2(x0 + k * (bw + 2.0), sr.get_center().y - 3.0, bw, 6.0), hc)
+	var vertical: bool = (i > 10 and i < 20) or (i > 30 and i < 40)
+	if not vertical:
+		draw_multiline_string(font, Vector2(r.position.x + 2.0, ty), str(sq["name"]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 4.0, 10, 3, Color.WHITE)
 	var price: String = ""
 	if sq.has("price"):
 		price = "$%d" % int(sq["price"])
@@ -163,11 +170,20 @@ func _draw_cell(i: int, font: Font) -> void:
 		price = "%d%%" % int(sq["percent"])
 	elif sq.has("amount"):
 		price = "$%d" % int(sq["amount"])
+	if vertical:
+		# Columnas laterales: precio (borde exterior), nombre y franja de color (borde interior), todo girado como en richup.io
+		var lw: float = r.size.y
+		var lh: float = r.size.x
+		draw_set_transform(r.get_center(), PI / 2.0 if i < 20 else -PI / 2.0, Vector2.ONE)
+		draw_multiline_string(font, Vector2(-lw / 2.0 + 2.0, -lh / 2.0 + 30.0), str(sq["name"]), HORIZONTAL_ALIGNMENT_CENTER, lw - 4.0, 10, 3, Color.WHITE)
+		if price != "":
+			draw_string(font, Vector2(-lw / 2.0, -lh / 2.0 + 15.0), price, HORIZONTAL_ALIGNMENT_CENTER, lw, 10, Color("#aaaaaa"))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if t == "vacation" and game.s["rules"]["vacation_cash"] and game.s["phase"] != "lobby":
 		var fsz: int = 15 + int(7.0 * _pot_flash)
 		var col: Color = Color.WHITE.lerp(Color("#ffd54a"), 0.6 + 0.4 * _pot_flash)
 		draw_string(font, Vector2(r.position.x, r.get_center().y + 16.0), "$%d" % pot_shown, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fsz, col)
-	if price != "":
+	if price != "" and not vertical:
 		draw_string(font, Vector2(r.position.x, r.end.y - 5.0), price, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#aaaaaa"))
 	if not pr.is_empty() and pr["owner"] >= 0:
 		draw_rect(r.grow(-2.0), Color(game.s["players"][pr["owner"]]["color"]), false, 3.0)
@@ -203,7 +219,7 @@ func _draw_dice(w: float) -> void:
 
 func _draw_tokens() -> void:
 	var sc: float = board_size() / 720.0
-	var tsize: float = 40.0 * sc
+	var tsize: float = 30.0 * sc
 	var half: float = tsize / 2.0
 	for p in game.s["players"]:
 		if p["bankrupt"]:
@@ -217,12 +233,18 @@ func _draw_tokens() -> void:
 			angle = float(face.get(pid, 0.0))
 		else:
 			var k: int = 0
+			var n: int = 0
 			for o in game.s["players"]:
+				if o["bankrupt"] or tok.has(o["id"]) or int(shown.get(o["id"], o["pos"])) != cell:
+					continue
 				if o["id"] == pid:
-					break
-				if not o["bankrupt"] and not tok.has(o["id"]) and int(shown.get(o["id"], o["pos"])) == cell:
-					k += 1
-			pos = _center(cell) + Vector2((k % 3 - 1) * 20.0 * sc, (k / 3 - 0.3) * 20.0 * sc + 6.0 * sc)
+					k = n
+				n += 1
+			var rows: int = int(ceil(float(n) / 3.0))
+			var row: int = k / 3
+			var in_row: int = mini(3, n - row * 3)
+			var sp: float = 23.0 * sc
+			pos = _center(cell) + Vector2((float(k % 3) - float(in_row - 1) / 2.0) * sp, (float(row) - float(rows - 1) / 2.0) * sp)
 			angle = (_center(cell + 1) - _center(cell)).angle()   # mira hacia la casilla siguiente
 		if game.s["phase"] == "play" and game.cur()["id"] == pid:
 			draw_arc(pos, half * 1.1, 0.0, TAU, 28, Color.WHITE, 2.0)

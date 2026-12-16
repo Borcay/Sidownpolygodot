@@ -80,6 +80,13 @@ SidownPoly v0.6(2026/12/15)
 - La casilla de vacaciones ahora muestra el dinero almacenado en caso de que Dinero de vacaciones esté activada
 - Actualizados los precios de todas las casillas para que la renta concuerde con los de richup.io
 
+SidownPoly v0.7(2026/12/15)
+- Los avatares son 75% más pequeños
+- Las casillas laterales ahora muestran su precio y nombre de forma girada hacia los bordes exteriores
+- Arreglado error donde los avatares tenian un offset a la izquierda
+- Eliminadas varias lineas de texto redundantes
+- Agregados algunos sonidos del pack "Richup.io"
+- Agregados sonidos faltantes  del pack "Deltarune"
 
 
 

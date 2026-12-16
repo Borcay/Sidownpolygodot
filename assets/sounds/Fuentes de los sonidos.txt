@@ -1,0 +1,50 @@
+DELTARUNE https://sounds.spriters-resource.com/pc_computer/deltarune/?__cf_chl_tk=CiuQANcFse5mgXGtNi8vBzGrqmNNkhi96ySPm5wnvQuu2DJe8LwIMB-wQhdPBasbGmiQBqj6IlU6A3eRRQVbEBPNU4Zn9Am7zXSAfuSKHnXgdEFKgntGGCNht2n8A9XYfnb9aGueUKc59hsY16WNoNXOV6Pi_DazEg6M1VHGkXClb4iy8rCq
+bankrupt (bancarrota): snd_ominous_stab_harsh_2.wav
+build (construir): snd_eye_telegraph.wav
+buy (compra): snd_scissorbell_lite.wav
+card (carta): snd_pencilscratch.wav
+dice (tirar dados): snd_horse_gallop.wav
+jail (prisión):  snd_horriblemetalclang.wav
+jail_out:
+rent (pagar renta): snd_inst_kickdrum.wav
+tax (impuesto): snd_metal_hit.wav
+turn (es tu turno): snd_plueyrain1.wav
+salary (pasar por START): snd_inst_meow_wave.wav
+sell_house (si):
+sell_property(tambien):
+win (victoria): snd_titan_cure.wav
+
+RICHUP https://notificationsounds.com/
+bankrupt (bancarrota): 
+build (construir):
+buy (compra):
+card (carta):
+dice (tirar dados): 
+jail (prisión): 
+jail_out:
+rent (pagar renta): 
+tax (impuesto): 
+turn (es tu turno): 
+salary (pasar por START): 
+sell_house (si):
+sell_property(tambien):
+win (victoria): 
+
+MEME
+bankrupt (bancarrota): 
+build (construir):
+buy (compra):
+card (carta):
+dice (tirar dados): 
+jail (prisión): 
+jail_out:
+rent (pagar renta): 
+tax (impuesto): 
+turn (es tu turno): 
+salary (pasar por START): 
+sell_house (si):
+sell_property(tambien):
+win (victoria): 
+bankrupt (bancarrota):
+win (victoria): 
+turn (es tu turno): Joyous

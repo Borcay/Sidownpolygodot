@@ -3,7 +3,7 @@ extends Node
 ## Música de fondo:   res://assets/music/<nombre>.wav|mp3|ogg          (listas en assets/music/tracks.json)
 ## Hay dos buses separados: "SFX" (sonidos) y "Music" (música), cada uno con su volumen.
 
-const NAMES: Array = ["dice", "buy", "rent", "tax", "salary", "build", "jail", "card", "bankrupt", "win", "turn", "trade", "chat"]
+const NAMES: Array = ["dice", "buy", "rent", "tax", "salary", "build", "jail", "card", "bankrupt", "win", "turn", "trade", "chat", "sell_property", "sell_house", "jail_out"]
 const EXT: Array = ["wav", "mp3", "ogg"]
 const POOL_SIZE: int = 8
 

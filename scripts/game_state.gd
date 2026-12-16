@@ -374,6 +374,7 @@ func _roll(pid: int) -> String:
 			p["jail_turns"] = 0
 			s["can_roll"] = false
 			_log("%s sale de prisión con dobles" % p["name"])
+			_ev("jail_out", p["id"])
 			_move(p, total)
 		else:
 			p["jail_turns"] += 1
@@ -382,6 +383,7 @@ func _roll(pid: int) -> String:
 				p["jail_turns"] = 0
 				s["can_roll"] = false
 				_log("%s paga $%d y sale" % [p["name"], int(cfg["jailFine"])])
+				_ev("jail_out", p["id"])
 				_charge(p, int(cfg["jailFine"]), -1)
 				_move(p, total)
 			else:
@@ -437,6 +439,7 @@ func _pay_jail(pid: int) -> String:
 	p["jail_turns"] = 0
 	_to_pot(int(cfg["jailFine"]))
 	_log("%s paga $%d para salir" % [p["name"], int(cfg["jailFine"])])
+	_ev("jail_out", pid)
 	return ""
 
 
@@ -562,6 +565,7 @@ func _sell_house(pid: int, a: Dictionary) -> String:
 		return "Vende parejo en el grupo"
 	s["players"][pid]["cash"] += int(squares[idx]["houseCost"]) / 2
 	s["props"][idx]["houses"] -= 1
+	_ev("sell_house", pid)
 	return ""
 
 
@@ -576,6 +580,7 @@ func _mortgage(pid: int, a: Dictionary) -> String:
 			return "Vende primero las casas del grupo"
 	s["players"][pid]["cash"] += int(squares[idx]["price"]) / 2
 	s["props"][idx]["mortgaged"] = true
+	_ev("sell_property", pid)
 	return ""
 
 

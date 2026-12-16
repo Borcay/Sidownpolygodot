@@ -7,7 +7,7 @@ const BoardViewScript = preload("res://scripts/board_view.gd")
 const NetScript = preload("res://scripts/steam_net.gd")
 const AudioScript = preload("res://scripts/audio_manager.gd")
 const ChartScript = preload("res://scripts/money_chart.gd")
-const VERSION: String = "v0.6"
+const VERSION: String = "v0.7"
 const RULE_INFO: Array = [
 	{"key": "double_rent_fullset", "title": "x2 de renta en sets completos", "desc": "Si un jugador tiene todo un grupo de color, la renta base se duplica."},
 	{"key": "vacation_cash", "title": "Dinero de vacaciones", "desc": "Quien caiga en Vacation se queda con todo el dinero recaudado de impuestos y pagos al banco."},
@@ -307,7 +307,7 @@ func _build_ui() -> void:
 	info_label = RichTextLabel.new()
 	info_label.bbcode_enabled = true
 	info_label.fit_content = true
-	info_label.text = "Haz clic en una casilla para ver su ficha."
+	info_label.text = ""
 	side.add_child(info_label)
 
 	var sc: ScrollContainer = ScrollContainer.new()
@@ -1277,5 +1277,3 @@ func _refresh_players(st: Dictionary, me_v: int, can_trade: bool) -> void:
 			tb.pressed.connect(_open_trade.bind(int(p["id"])))
 			prow.add_child(tb)
 		players_box.add_child(prow)
-	if st["rules"]["vacation_cash"] and st["phase"] != "lobby":
-		players_box.add_child(_label("Bote de vacaciones: $%d" % int(st["pot"])))
