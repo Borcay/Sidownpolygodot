@@ -7,7 +7,7 @@ const BoardViewScript = preload("res://scripts/board_view.gd")
 const NetScript = preload("res://scripts/steam_net.gd")
 const AudioScript = preload("res://scripts/audio_manager.gd")
 const ChartScript = preload("res://scripts/money_chart.gd")
-const VERSION: String = "v0.8"
+const VERSION: String = "v0.9"
 const RULE_INFO: Array = [
 	{"key": "double_rent_fullset", "title": "x2 de renta en sets completos", "desc": "Si un jugador tiene todo un grupo de color, la renta base se duplica."},
 	{"key": "vacation_cash", "title": "Dinero de vacaciones", "desc": "Quien caiga en Vacation se queda con todo el dinero recaudado de impuestos y pagos al banco."},
@@ -88,6 +88,10 @@ var negotiate_id: int = -1
 var auction_deadline_ms: int = 0
 var auction_seen_id: int = -1
 var auction_time_label: Label
+var cash_before: Array = []
+var fx_layer: Control
+var changelog_dialog: AcceptDialog
+var changelog_text: RichTextLabel
 var rule_checks: Dictionary = {}
 
 
@@ -342,7 +346,7 @@ func _build_ui() -> void:
 
 	var bk: Button = Button.new()
 	bk.text = "Bancarrota"
-	bk.modulate = Color(1, 1, 1, 0.6)
+	_style_button(bk, Color("#e5532d"))
 	bk.pressed.connect(func() -> void: confirm_dialog.popup_centered())
 	side.add_child(bk)
 
@@ -356,6 +360,10 @@ func _build_ui() -> void:
 	toast_label.position = Vector2(500, 12)
 	toast_label.modulate = Color(1, 1, 1, 0)
 	add_child(toast_label)
+	fx_layer = Control.new()
+	fx_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(fx_layer)
 
 
 func _build_options() -> void:
@@ -527,6 +535,8 @@ func _on_action(sender: int, a: Dictionary) -> void:
 		return
 	if str(a.get("type", "")) == "auction_timeout":
 		return
+	if str(a.get("type", "")) == "roll":
+		cash_before = _cash_list()
 	var err: String = game.act(int(steam_to_pid[sender]), a)
 	if err != "":
 		net.send_error(sender, err)
@@ -550,9 +560,11 @@ func _pump_states() -> void:
 	while not state_queue.is_empty():
 		var ns: Dictionary = state_queue.pop_front()
 		var old_roll: int = int(game.s["roll_seq"])
+		var before: Array = _cash_list()
 		game.s = ns
 		_update_my_pid()
 		if got_first_state and int(ns["roll_seq"]) != old_roll:
+			cash_before = before
 			await _play_roll()
 		else:
 			if not got_first_state:
@@ -636,6 +648,8 @@ func _do(a: Dictionary, as_pid: int = -1) -> void:
 		pid = my_pid
 	elif as_pid >= 0:
 		pid = as_pid
+	if str(a.get("type", "")) == "roll":
+		cash_before = _cash_list()
 	var err: String = game.act(pid, a)
 	if err != "":
 		_toast(err)
@@ -650,7 +664,7 @@ func _finish_action(a: Dictionary) -> void:
 	if t == "roll":
 		await _play_roll()
 	else:
-		if t == "restart":
+		if not busy:
 			board_view.sync_positions()
 		if t == "start":
 			_rebuild_pid_map()
@@ -675,6 +689,7 @@ func _play_roll() -> void:
 		_toast("Carta: %s" % lc["text"])
 		audio.play("card")
 	_refresh()
+	_show_deltas()
 
 
 # ---------- sonidos de eventos del juego ----------
@@ -808,7 +823,11 @@ func _refresh_actions() -> void:
 		_btn(actions_box, "Comprar %s ($%d)" % [sq["name"], int(sq["price"])], {"type": "buy"})
 		_btn(actions_box, "No comprar", {"type": "decline"})
 	elif not st["debt"].is_empty():
-		_btn(actions_box, "Pagar deuda $%d" % int(st["debt"]["amount"]), {"type": "pay_debt"}, p["cash"] < int(st["debt"]["amount"]))
+		var debt_l: Label = _label("Debes $%d: vende o hipoteca propiedades para pagarlo, o declárate en bancarrota" % int(st["debt"]["amount"]))
+		debt_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		debt_l.custom_minimum_size = Vector2(320, 0)
+		debt_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		actions_box.add_child(debt_l)
 	elif st["can_roll"]:
 		_btn(actions_box, "Intentar dobles" if p["in_jail"] else "Tirar dados", {"type": "roll"})
 		if p["in_jail"]:
@@ -844,7 +863,7 @@ func _refresh_props() -> void:
 				_btn(row, "Deship.", {"type": "unmortgage", "idx": i})
 			else:
 				_btn(row, "Hip.", {"type": "mortgage", "idx": i})
-		if int(pr["houses"]) == 0 and not pr["mortgaged"]:
+		if int(pr["houses"]) == 0 and not pr["mortgaged"] and not _group_has_houses(i):
 			_btn(row, "Vender $%d" % int(float(game.squares[i]["price"]) / 2.0), {"type": "sell_property", "idx": i})
 		props_box.add_child(row)
 	if not any:
@@ -1053,6 +1072,19 @@ func _build_title() -> void:
 	ver.offset_right = 140.0
 	ver.offset_bottom = -8.0
 	title_screen.add_child(ver)
+	var b_log: Button = Button.new()
+	b_log.text = "ChangeLog"
+	b_log.flat = true
+	b_log.anchor_left = 1.0
+	b_log.anchor_right = 1.0
+	b_log.anchor_top = 1.0
+	b_log.anchor_bottom = 1.0
+	b_log.offset_left = -130.0
+	b_log.offset_top = -40.0
+	b_log.offset_right = -14.0
+	b_log.offset_bottom = -10.0
+	b_log.pressed.connect(_show_changelog)
+	title_screen.add_child(b_log)
 
 
 func _fit_overlay() -> void:
@@ -1280,9 +1312,96 @@ func _refresh_players(st: Dictionary, me_v: int, can_trade: bool) -> void:
 		lb.add_theme_color_override("font_color", Color(p["color"]))
 		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		prow.add_child(lb)
+		if not st["debt"].is_empty() and int(st["debt"]["pid"]) == int(p["id"]):
+			var dl: Label = Label.new()
+			dl.text = "-$%d" % int(st["debt"]["amount"])
+			dl.add_theme_color_override("font_color", Color("#ff5a4f"))
+			prow.add_child(dl)
 		if can_trade and int(p["id"]) != me_v and not p["bankrupt"]:
 			var tb: Button = Button.new()
 			tb.text = "Tradear"
 			tb.pressed.connect(_open_trade.bind(int(p["id"])))
 			prow.add_child(tb)
 		players_box.add_child(prow)
+
+
+# ---------- botones de color, changelog y cambio de dinero de cada tirada ----------
+func _style_button(b: Button, color: Color) -> void:
+	for st_name in ["normal", "hover", "pressed", "focus"]:
+		var sb: StyleBoxFlat = StyleBoxFlat.new()
+		sb.bg_color = color
+		if st_name == "hover":
+			sb.bg_color = color.lightened(0.12)
+		elif st_name == "pressed":
+			sb.bg_color = color.darkened(0.15)
+		sb.set_corner_radius_all(5)
+		sb.set_content_margin_all(8.0)
+		b.add_theme_stylebox_override(st_name, sb)
+	b.add_theme_color_override("font_color", Color.WHITE)
+
+
+func _group_has_houses(i: int) -> bool:
+	for k in game.group_squares(i):
+		if int(game.s["props"][k]["houses"]) > 0:
+			return true
+	return false
+
+
+func _show_changelog() -> void:
+	if changelog_dialog == null:
+		changelog_dialog = AcceptDialog.new()
+		changelog_dialog.title = "ChangeLog"
+		changelog_dialog.ok_button_text = "Cerrar"
+		changelog_text = RichTextLabel.new()
+		changelog_text.custom_minimum_size = Vector2(640, 420)
+		changelog_text.selection_enabled = true
+		changelog_dialog.add_child(changelog_text)
+		add_child(changelog_dialog)
+	changelog_text.clear()
+	var path: String = "res://Changelog.txt"
+	if FileAccess.file_exists(path):
+		changelog_text.add_text(FileAccess.get_file_as_string(path))
+	else:
+		changelog_text.add_text("No se encontró Changelog.txt en la carpeta del proyecto.")
+	changelog_dialog.popup_centered()
+
+
+func _cash_list() -> Array:
+	var res: Array = []
+	for p in game.s["players"]:
+		res.append(int(p["cash"]))
+	return res
+
+
+# Al terminar una tirada: junto al nombre de cada jugador sale la diferencia TOTAL de dinero de esa tirada.
+func _show_deltas() -> void:
+	var players: Array = game.s["players"]
+	if cash_before.size() != players.size():
+		cash_before = []
+		return
+	for p in players:
+		var d: int = int(p["cash"]) - int(cash_before[int(p["id"])])
+		if d != 0:
+			_float_delta(int(p["id"]), d)
+	cash_before = []
+
+
+func _float_delta(pid: int, d: int) -> void:
+	if pid >= players_box.get_child_count():
+		return
+	var row: Node = players_box.get_child(pid)
+	if not (row is HBoxContainer) or row.get_child_count() == 0:
+		return
+	var lb: Control = row.get_child(0)
+	var rect: Rect2 = lb.get_global_rect()
+	var l: Label = Label.new()
+	l.text = ("+%d" if d > 0 else "%d") % d
+	l.add_theme_color_override("font_color", Color("#4cd964") if d > 0 else Color("#ff5a4f"))
+	l.add_theme_font_size_override("font_size", 20)
+	fx_layer.add_child(l)
+	l.position = Vector2(rect.position.x + lb.get_minimum_size().x + 10.0, rect.position.y - 3.0)
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "position:y", l.position.y - 26.0, 2.2)
+	tw.tween_property(l, "modulate:a", 0.0, 1.4).set_delay(0.8)
+	tw.finished.connect(l.queue_free)

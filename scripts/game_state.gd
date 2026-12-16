@@ -147,7 +147,7 @@ func _charge(p: Dictionary, amount: int, to: int) -> void:
 
 
 func _jail(p: Dictionary) -> void:
-	s["moves"].append({"pid": p["id"], "from": p["pos"], "to": int(cfg["jailPos"]), "steps": 0})
+	s["moves"].append({"pid": p["id"], "from": p["pos"], "to": int(cfg["jailPos"]), "steps": 0, "jail": true})
 	p["pos"] = int(cfg["jailPos"])
 	p["in_jail"] = true
 	p["jail_turns"] = 0
@@ -281,6 +281,7 @@ func act(pid: int, a: Dictionary) -> String:
 	_top_up()
 	var r: String = _act(pid, a)
 	_top_up()
+	_auto_settle()
 	return r
 
 
@@ -383,10 +384,10 @@ func _roll(pid: int) -> String:
 				p["in_jail"] = false
 				p["jail_turns"] = 0
 				s["can_roll"] = false
-				_log("%s paga $%d y sale" % [p["name"], int(cfg["jailFine"])])
+				_log("%s paga $%d y sale de prisión, pero no avanza" % [p["name"], int(cfg["jailFine"])])
 				_ev("jail_out", p["id"])
+				s["moves"].append({"pid": p["id"], "from": int(cfg["jailPos"]), "to": int(cfg["jailPos"]), "steps": 0, "lift": true})
 				_charge(p, int(cfg["jailFine"]), -1)
-				_move(p, total)
 			else:
 				s["can_roll"] = false
 				_log("%s no sacó dobles (%d/%d)" % [p["name"], p["jail_turns"], int(cfg["maxJailTurns"])])
@@ -991,6 +992,9 @@ func _sell_property(pid: int, a: Dictionary) -> String:
 	var pr: Dictionary = s["props"][idx]
 	if int(pr["houses"]) > 0:
 		return "Vende primero las casas y hoteles"
+	for k in group_squares(idx):
+		if int(s["props"][k]["houses"]) > 0:
+			return "Vende primero las casas del grupo (perderías el monopolio)"
 	if pr["mortgaged"]:
 		return "Primero deshipoteca la propiedad"
 	var value: int = int(float(squares[idx]["price"]) / 2.0)
@@ -999,3 +1003,20 @@ func _sell_property(pid: int, a: Dictionary) -> String:
 	_log("%s vende %s al banco por $%d" % [s["players"][pid]["name"], squares[idx]["name"], value], pid)
 	_ev("sell_property", pid)
 	return ""
+
+
+# Si el jugador consigue dinero suficiente (vendiendo, hipotecando, tratos...), la deuda se paga sola.
+func _auto_settle() -> void:
+	var d: Dictionary = s["debt"]
+	if d.is_empty():
+		return
+	var p: Dictionary = s["players"][int(d["pid"])]
+	if int(p["cash"]) < int(d["amount"]):
+		return
+	p["cash"] -= int(d["amount"])
+	if int(d["to"]) >= 0:
+		s["players"][int(d["to"])]["cash"] += int(d["amount"])
+	else:
+		_to_pot(int(d["amount"]))
+	s["debt"] = {}
+	_log("%s paga su deuda de $%d" % [p["name"], int(d["amount"])], int(p["id"]))
