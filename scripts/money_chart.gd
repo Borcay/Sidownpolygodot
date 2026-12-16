@@ -1,8 +1,9 @@
 extends Control
-## Gráfica del dinero de cada jugador (eje Y) contra los turnos (eje X).
+## Gráfica del patrimonio de cada jugador (eje Y) contra los turnos (eje X).
 ## Un "turno" aquí es un ciclo completo: cuando todos los jugadores ya jugaron una vez.
+## Es escalonada: el dinero solo cambia entre turnos, así que cada valor se mantiene hasta el siguiente.
 
-var history: Array = []   # [{"r": ronda, "c": [dinero del jugador 0, del 1, ...]}, ...]
+var history: Array = []   # [{"r": ronda, "c": [patrimonio del jugador 0, del 1, ...]}, ...]
 var players: Array = []
 
 
@@ -34,9 +35,20 @@ func _draw() -> void:
 	if history.size() < 2:
 		draw_string(font, Vector2(10, size.y / 2.0), "Sin datos suficientes para la gráfica", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, gray)
 		return
+	# Leyenda: si los jugadores no caben en una fila, pasa a otra.
+	var legend: Array = []
+	var lx: float = 10.0
+	var lrow: int = 0
+	for pi in players.size():
+		var item_w: float = 14.0 + font.get_string_size(str(players[pi]["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 14.0
+		if lx + item_w > size.x - 8.0 and lx > 10.0:
+			lrow += 1
+			lx = 10.0
+		legend.append([lx, lrow])
+		lx += item_w
 	var left: float = 56.0
 	var right: float = 12.0
-	var top: float = 30.0
+	var top: float = 14.0 + 16.0 * float(lrow + 1)
 	var bottom: float = 28.0
 	var plot: Rect2 = Rect2(left, top, size.x - left - right, size.y - top - bottom)
 	var max_v: int = 1
@@ -61,16 +73,21 @@ func _draw() -> void:
 	draw_string(font, Vector2(plot.end.x - 60.0, size.y - 3.0), "Turnos", HORIZONTAL_ALIGNMENT_RIGHT, 60.0, fs, gray)
 	for pi in players.size():
 		var pts: PackedVector2Array = PackedVector2Array()
-		for e in history:
-			if pi < e["c"].size():
-				var px: float = plot.position.x + plot.size.x * float(int(e["r"]) - r0) / span
-				var py: float = plot.end.y - plot.size.y * float(int(e["c"][pi])) / top_v
-				pts.append(Vector2(px, py))
+		for k in history.size():
+			var e2: Dictionary = history[k]
+			if pi >= e2["c"].size():
+				continue
+			var px: float = plot.position.x + plot.size.x * float(int(e2["r"]) - r0) / span
+			var py: float = plot.end.y - plot.size.y * float(int(e2["c"][pi])) / top_v
+			pts.append(Vector2(px, py))
+			if k < history.size() - 1:
+				# escalón: el valor se mantiene hasta el siguiente turno y ahí salta
+				var nx: float = plot.position.x + plot.size.x * float(int(history[k + 1]["r"]) - r0) / span
+				pts.append(Vector2(nx, py))
 		if pts.size() >= 2:
 			draw_polyline(pts, Color(players[pi]["color"]), 2.0, true)
-	var lx: float = left
 	for pi in players.size():
-		var nm: String = str(players[pi]["name"])
-		draw_rect(Rect2(lx, 9, 10, 10), Color(players[pi]["color"]))
-		draw_string(font, Vector2(lx + 14.0, 18), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
-		lx += 14.0 + font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 14.0
+		var lp: Array = legend[pi]
+		var ly: float = 9.0 + 16.0 * float(lp[1])
+		draw_rect(Rect2(float(lp[0]), ly, 10, 10), Color(players[pi]["color"]))
+		draw_string(font, Vector2(float(lp[0]) + 14.0, ly + 9.0), str(players[pi]["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)

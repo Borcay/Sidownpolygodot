@@ -1,3 +1,9 @@
+SidownPoly v1.0.1(2026/12/16)
+- Los botones de comprar o vender casas ya no aparecen en caso de no tener el grupo completo
+- La franja de color que indica el dueño de la propiedad pasó de ser 1/3 de casilla a 1/4
+- Los jugadores ya no se salen por la derecha en la grafica final
+- La grafica ahora es escalonada
+
 SidownPoly v1.0 (2026/12/16)
 - Añadidos colores de jugador a la ventana de tradeos
 - Añadidos colores de jugador a la sección de propiedades

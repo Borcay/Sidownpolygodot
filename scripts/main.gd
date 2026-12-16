@@ -7,7 +7,7 @@ const BoardViewScript = preload("res://scripts/board_view.gd")
 const NetScript = preload("res://scripts/steam_net.gd")
 const AudioScript = preload("res://scripts/audio_manager.gd")
 const ChartScript = preload("res://scripts/money_chart.gd")
-const VERSION: String = "v1.0"
+const VERSION: String = "v1.0.1"
 const SquareCardScript = preload("res://scripts/square_card.gd")
 const RULE_INFO: Array = [
 	{"key": "double_rent_fullset", "title": "x2 de renta en sets completos", "desc": "Si un jugador tiene todo un grupo de color, la renta base se duplica."},
@@ -869,7 +869,7 @@ func _refresh_props() -> void:
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_l.add_theme_color_override("font_color", pcol)
 		row.add_child(name_l)
-		if game.squares[i]["type"] == "property":
+		if game.squares[i]["type"] == "property" and game.owns_group(me, i):
 			_btn(row, "+", {"type": "build", "idx": i})
 			_btn(row, "-", {"type": "sell_house", "idx": i})
 		if st["rules"]["mortgage"]:

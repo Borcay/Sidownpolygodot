@@ -403,12 +403,12 @@ func _owner_rect(i: int, r: Rect2) -> Rect2:
 	var rr: Rect2 = r.grow(-1.0)
 	match _owner_side(i):
 		0:
-			return Rect2(rr.position.x, rr.position.y, rr.size.x, rr.size.y / 3.0)
+			return Rect2(rr.position.x, rr.position.y, rr.size.x, rr.size.y / 4.0)
 		1:
-			return Rect2(rr.end.x - rr.size.x / 3.0, rr.position.y, rr.size.x / 3.0, rr.size.y)
+			return Rect2(rr.end.x - rr.size.x / 4.0, rr.position.y, rr.size.x / 4.0, rr.size.y)
 		2:
-			return Rect2(rr.position.x, rr.end.y - rr.size.y / 3.0, rr.size.x, rr.size.y / 3.0)
-	return Rect2(rr.position.x, rr.position.y, rr.size.x / 3.0, rr.size.y)
+			return Rect2(rr.position.x, rr.end.y - rr.size.y / 4.0, rr.size.x, rr.size.y / 4.0)
+	return Rect2(rr.position.x, rr.position.y, rr.size.x / 4.0, rr.size.y)
 
 
 func _owner_style(hex: String, side: int) -> StyleBoxFlat:
